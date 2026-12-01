@@ -6,7 +6,7 @@
      (Lucas assa o pão, Kasseki forja a lâmina, João encanta a lâmina, Daniel prepara o remédio).
    Quem joga com o próprio morador fabrica sozinho, no lugar de trabalho dele.
    Pedidos do dia: 3 entregas para moradores; cada entrega também enche a barra da comunidade do episódio.
-   Tudo fica no perfil do jogador (perfil.inv, perfil.ped). */
+   A mochila (perfil.inv) é do servidor: aqui só se pede a ação (J.moch) e se mostra a resposta. */
 (function () {
   'use strict';
   const G = window.GrandeIlha, SP = window.IlhaSprites, K = window.IlhaComunidade, J = window.IlhaJogo;
@@ -47,7 +47,18 @@
   // ---------------------------------------------------------------- estado do jogador
   const inv = () => { const p = S.perfil; if (!p.inv) p.inv = {}; return p.inv; };
   const tem = (k, n) => (inv()[k] || 0) >= n;
-  const add = (k, n) => { const v = inv(); v[k] = Math.max(0, Math.min(99, (v[k] || 0) + n)); J.salvar(); };
+  // pede uma ação ao servidor; toda resposta traz a mochila certa
+  const espera = new Map(); let seq = 0;
+  J.moch = (a, d, fn) => {
+    const n = ++seq; espera.set(n, fn || (() => { }));
+    J.envia(Object.assign({ t: 'moch', a, n }, d || {}));
+    setTimeout(() => { const f = espera.get(n); if (f) { espera.delete(n); f({ erro: 'A ilha não respondeu. Tente de novo.' }); } }, 8000);
+  };
+  J.aoMsg.push(m => {
+    if (m.inv && S.perfil) S.perfil.inv = m.inv;
+    if (m.t === 'moch') { const f = espera.get(m.n); espera.delete(m.n); if (f) f(m); }
+  });
+  const falhou = r => { S.eu.emote = { txt: r.erro, ate: Date.now() + 2600 }; };
   const podeFazer = r => Object.entries(r.pede).every(([k, n]) => tem(k, n));
   const pedeTxt = r => Object.entries(r.pede).map(([k, n]) => `${n} ${ITENS[k].i}`).join(' + ');
   function pedidosDoDia() {
@@ -131,19 +142,23 @@
   function coletar(c) {
     inicia(Object.assign({ titulo: c.verbo + ' · ' + ITENS[c.item].n.toUpperCase() }, c.jogo), ok => {
       if (!ok) return;
-      const n = J.bonus && Math.random() < J.bonus.dobro() ? 2 : 1;
-      add(c.item, n); J.ganhaXp(4); if (J.bonus) J.bonus.ganho('coleta');
-      S.eu.emote = { txt: `+${n} ${ITENS[c.item].i} ${ITENS[c.item].n}${n > 1 ? ' (DOBRO!)' : ''} (${inv()[c.item]})`, ate: Date.now() + 2200 };
+      J.moch('coleta', { item: c.item }, r => {
+        if (r.erro) return falhou(r);
+        J.ganhaXp(4); J.salvar();
+        S.eu.emote = { txt: `+${r.q} ${ITENS[c.item].i} ${ITENS[c.item].n}${r.q > 1 ? ' (DOBRO!)' : ''} (${inv()[c.item]})`, ate: Date.now() + 2200 };
+      });
     });
   }
   function fabricar(r, quem) {
     if (!podeFazer(r)) return;
     inicia(Object.assign({ titulo: r.verbo + ' · ' + ITENS[r.item].n.toUpperCase() }, r.jogo), ok => {
       if (!ok) { if (quem) fala(quem, 'Quase! Tenta de novo, os ingredientes ainda estão com você.'); return; }
-      Object.entries(r.pede).forEach(([k, n]) => add(k, -n));
-      add(r.item, r.sai || 1); J.ganhaXp(r.xp); if (J.bonus) J.bonus.ganho('fabrica');
-      S.eu.emote = { txt: `+${r.sai || 1} ${ITENS[r.item].i} ${ITENS[r.item].n}!`, ate: Date.now() + 2400 };
-      if (quem) fala(quem, 'Ficou ótimo! Leve para quem precisa.');
+      J.moch('fabrica', { item: r.item }, q => {
+        if (q.erro) return falhou(q);
+        J.ganhaXp(r.xp); J.salvar();
+        S.eu.emote = { txt: `+${r.sai || 1} ${ITENS[r.item].i} ${ITENS[r.item].n}!`, ate: Date.now() + 2400 };
+        if (quem) fala(quem, 'Ficou ótimo! Leve para quem precisa.');
+      });
     });
   }
   function fala(id, txt) { S.falas = S.falas.filter(f => f.quem !== id); S.falas.push({ quem: id, txt, ate: Date.now() + 4500 }); }
@@ -154,17 +169,23 @@
   }
 
   // conversar com moradores: entregar pedidos e fabricar
+  let entregando = 0;
   J.aoConversar.push(m => {
     if (!S.on || jogo) return false;
     const pd = ped(), lista = pedidosDoDia().lista;
     const i = lista.findIndex((p, k) => p.para === m.id && !pd.feitos[k] && tem(p.item, p.q));
     if (i >= 0) {
-      const p = lista[i]; add(p.item, -p.q); pd.feitos[i] = true; J.salvar(); J.ganhaXp(p.xp);
-      J.envia({ t: 'entrega', item: p.item, q: p.q }); if (J.bonus) J.bonus.ganho('pedido');
-      fala(m.id, 'Muito obrigado! A ilha agradece.');
-      const todos = lista.every((x, k) => pd.feitos[k]);
-      J.anuncia({ titulo: 'PEDIDO ENTREGUE!', texto: `${p.txt} · +${p.xp} XP${todos ? ' · Você fez todos os pedidos do dia!' : ''}`, acao: 'MOCHILA', fn: abrir, dur: 6000 });
-      if (todos && !pd.bonus) { pd.bonus = true; J.ganhaXp(80); }
+      if (Date.now() < entregando) return true;
+      const p = lista[i]; entregando = Date.now() + 8000;
+      J.moch('pedido', { i }, r => {
+        entregando = 0;
+        if (r.erro) { if (r.feito) { pd.feitos[i] = true; J.salvar(); } return falhou(r); }
+        pd.feitos[i] = true; J.salvar(); J.ganhaXp(p.xp);
+        fala(m.id, 'Muito obrigado! A ilha agradece.');
+        const todos = lista.every((x, k) => pd.feitos[k]);
+        J.anuncia({ titulo: 'PEDIDO ENTREGUE!', texto: `${p.txt} · +${p.xp} XP${todos ? ' · Você fez todos os pedidos do dia!' : ''}`, acao: 'MOCHILA', fn: abrir, dur: 6000 });
+        if (todos && !pd.bonus) { pd.bonus = true; J.ganhaXp(80); }
+      });
       return true;
     }
     const rs = RECEITAS.filter(x => x.quem === m.id);
