@@ -99,6 +99,7 @@ const TICPACK = { tic20: [2, 20, "20 TIC (Bronze)"], tic55: [5, 55, "55 TIC (Pra
 // ---------------------------------------------------------------------------
 // MOCHILA (fase 2 da economia, 01/12/2026): o servidor é o dono dos itens. O site só pede a ação;
 // aqui se confere material, limite, tempo e bolsa. As tabelas repetem oficios.js, temporada.js e expedicao.js.
+const METAL = ["cobre", "ferro", "cobalto", "mithril"], PAU = ["pinho", "carvalho", "mogno", "ebano"], PELE = [["couro", "couro"], ["grosso", "couro_grosso"], ["escama", "escama"]], FERR = ["picareta", "machado", "foice", "faca"];
 const ITENS = new Set(("trigo madeira minerio erva pao lamina lamina_enc remedio tabua prego pedra cobre pinho ferro carvalho couro seda espada_cobre espada_ferro escudo_pinho escudo_carvalho pocao " +
   "estanho prata cobalto mogno ambar mithril ebano rubi couro_grosso escama espada_bronze espada_prata espada_cobalto espada_ambar espada_mithril espada_rubi escudo_cobalto escudo_mithril pocao_forte").split(" "));
 const CAB = 99, COLETA_DIA = 600, BOLSA = 30, EXP_MS = 10 * 60e3;
@@ -106,12 +107,38 @@ const COLETA = { trigo: [282, 426, 30], madeira: [350, 228, 30], minerio: [566, 
 const RECEITA = {
   pao: [{ trigo: 3 }], lamina: [{ minerio: 2, madeira: 1, pao: 1 }], lamina_enc: [{ lamina: 1, erva: 1 }], remedio: [{ erva: 3 }],
   tabua: [{ madeira: 2 }, 2], pedra: [{ minerio: 2 }], prego: [{ minerio: 1, pao: 1 }, 3],
-  espada_cobre: [{ cobre: 3, pinho: 1 }], espada_ferro: [{ ferro: 3, carvalho: 1, couro: 1 }], escudo_pinho: [{ pinho: 4, cobre: 1 }], escudo_carvalho: [{ carvalho: 4, ferro: 2, couro: 1 }],
-  pocao: [{ erva: 2, seda: 1 }], espada_bronze: [{ cobre: 3, estanho: 2, couro: 1 }], espada_prata: [{ prata: 3, ferro: 1, carvalho: 1, couro: 2 }],
-  espada_cobalto: [{ cobalto: 4, mogno: 1, couro_grosso: 2 }], espada_ambar: [{ cobalto: 3, ambar: 2, mogno: 1, couro_grosso: 2 }],
-  espada_mithril: [{ mithril: 4, ebano: 1, escama: 2 }], espada_rubi: [{ mithril: 3, rubi: 2, ebano: 1, escama: 3 }],
-  escudo_cobalto: [{ cobalto: 3, mogno: 4, couro_grosso: 1 }], escudo_mithril: [{ mithril: 3, ebano: 4, escama: 2 }], pocao_forte: [{ erva: 3, seda: 2, ambar: 1 }]
+  pocao: [{ erva: 2, seda: 1 }], pocao_forte: [{ erva: 3, seda: 2, ambar: 1 }],
+  // fase 3: armas e escudos com material refinado
+  espada_cobre: [{ barra_cobre: 2, prancha_pinho: 1 }], espada_bronze: [{ barra_cobre: 2, estanho: 2, curtido_couro: 1 }],
+  espada_ferro: [{ barra_ferro: 2, prancha_carvalho: 1, curtido_couro: 1 }], espada_prata: [{ prata: 3, barra_ferro: 1, prancha_carvalho: 1, curtido_couro: 1 }],
+  espada_cobalto: [{ barra_cobalto: 2, prancha_mogno: 1, curtido_grosso: 1 }], espada_ambar: [{ barra_cobalto: 2, ambar: 2, prancha_mogno: 1, curtido_grosso: 1 }],
+  espada_mithril: [{ barra_mithril: 2, prancha_ebano: 1, curtido_escama: 1 }], espada_rubi: [{ barra_mithril: 2, rubi: 2, prancha_ebano: 1, curtido_escama: 2 }],
+  escudo_pinho: [{ prancha_pinho: 2, barra_cobre: 1 }], escudo_carvalho: [{ prancha_carvalho: 2, barra_ferro: 1, curtido_couro: 1 }],
+  escudo_cobalto: [{ barra_cobalto: 2, prancha_mogno: 2, curtido_grosso: 1 }], escudo_mithril: [{ barra_mithril: 2, prancha_ebano: 2, curtido_escama: 1 }]
 };
+// refino (2 brutos + 1 refinado do nível de baixo), ferramentas, desgaste e maestria. Repete maestria.js
+const TIER = { espada_cobre: 1, espada_bronze: 1, espada_ferro: 2, espada_prata: 2, espada_cobalto: 3, espada_ambar: 3, espada_mithril: 4, espada_rubi: 4, escudo_pinho: 1, escudo_carvalho: 2, escudo_cobalto: 3, escudo_mithril: 4 };
+const REFINO = {}, REC_TIER = {}, FOLEGO = 20;
+const refina = (id, bruto, antes, t) => { ITENS.add(id); RECEITA[id] = [Object.assign({ [bruto]: 2 }, antes ? { [antes]: 1 } : {})]; REFINO[id] = t + 1; };
+METAL.forEach((m, t) => { refina("barra_" + m, m, t && "barra_" + METAL[t - 1], t); REC_TIER[m] = ["picareta", "pedra", t + 1]; });
+PAU.forEach((m, t) => { refina("prancha_" + m, m, t && "prancha_" + PAU[t - 1], t); REC_TIER[m] = ["machado", "lenha", t + 1]; });
+PELE.forEach(([id, bruto], t) => refina("curtido_" + id, bruto, t && "curtido_" + PELE[t - 1][0], t));
+["estanho", "prata", "ambar", "rubi"].forEach((m, t) => { REC_TIER[m] = ["picareta", "pedra", t + 1]; });
+FERR.forEach(f => METAL.forEach((m, t) => {
+  const k = f + "_" + (t + 1); ITENS.add(k); TIER[k] = t + 1;
+  RECEITA[k] = [f === "faca" ? { ["barra_" + m]: 1, ["curtido_" + ["couro", "couro", "grosso", "escama"][t]]: 1 } : { ["barra_" + m]: f === "foice" ? 1 : 2, ["prancha_" + PAU[t]]: 1 }];
+}));
+const COL_FERR = { trigo: ["foice", "planta"], erva: ["foice", "planta"], madeira: ["machado", "lenha"], minerio: ["picareta", "pedra"] };
+const PELES = { couro: 1, seda: 2, couro_grosso: 3, escama: 4 };
+const ESCUDOS = ["escudo_mithril", "escudo_cobalto", "escudo_carvalho", "escudo_pinho"];
+const durMax = k => 100 + 50 * TIER[k];
+const usavel = (v, k) => v.i[k] > 0 && (!tem(TIER, k) || (v.dur[k] || 0) < durMax(k));
+const gasta = (v, k, n) => { if (k && tem(TIER, k)) v.dur[k] = Math.min(durMax(k), (v.dur[k] || 0) + n); };
+const melhorF = (v, f) => { for (let t = 4; t; t--) if (usavel(v, f + "_" + t)) return t; return 0; };
+const mNv = (v, f) => Math.min(20, Math.floor(Math.sqrt((v.ma[f] || 0) / 12)));
+const treina = (v, f, n) => { v.ma[f] = Math.min(1e6, (v.ma[f] || 0) + n); };
+const folego = (v, agora) => { const d = diaBR(agora); return v.fd === d ? v.fol : FOLEGO; };
+const progDe = v => ({ dur: v.dur, ma: v.ma, fol: folego(v, Date.now()) });
 const PEDIDOS = [["pao", 2], ["remedio", 1], ["lamina_enc", 1], ["lamina", 1], ["pao", 1], ["trigo", 3], ["madeira", 2], ["erva", 3], ["minerio", 2]];
 const CASA_PEDE = [null, { tabua: 4, prego: 2 }, { tabua: 6, prego: 4, pedra: 3 }, { tabua: 8, prego: 6, pedra: 6 }, { carvalho: 6, ferro: 3, pedra: 4, pinho: 4 }];
 const FORJA_PEDE = { luvas_ferreiro: { minerio: 2, pao: 1 }, botas_andarilho: { madeira: 3, erva: 2 }, lanterna_costa: { lamina: 1, madeira: 2 } };
@@ -349,6 +376,7 @@ export class Vila extends DurableObject {
       if (p.ped && p.ped.dia === dia && p.ped.feitos) [0, 1, 2].forEach(k => { if (p.ped.feitos[k]) v.ped.f[k] = 1; });
       await this.ctx.storage.put("inv:" + arroba, v);
     }
+    v.dur = v.dur || {}; v.ma = v.ma || {};
     return v;
   }
   async salvaMochila(arroba, v) { await this.ctx.storage.put("inv:" + arroba, v); }
@@ -384,14 +412,15 @@ export class Vila extends DurableObject {
     const taxa = motivo === "caiu" || (motivo === "sumiu" && !tarde) ? (x.rav ? d.perdeRav : d.perde) : 0;
     const v = await this.mochila(arroba);
     for (const [k, n] of Object.entries(x.bolsa)) { const p = Math.ceil(n * taxa), f = n - p; if (p > 0) perdeu[k] = p; if (f > 0) { trouxe[k] = f; poe(v.i, k, f); } }
+    if (motivo === "caiu") for (const k of Object.keys(TIER)) if (v.i[k] > 0 && (k.startsWith("espada") || k.startsWith("escudo")) && (k === x.arma || k === x.esc)) gasta(v, k, 15); // cair amassa o equipamento usado
     await this.ctx.storage.delete("exp:" + arroba); await this.salvaMochila(arroba, v);
     return { ilha: x.ilha, motivo, trouxe, perdeu, abates: x.abates || 0 };
   }
   async msgMochila(ws, a, m, agora) {
     const ar = a.arroba, n = m.n | 0, acao = String(m.a || "");
     const v = await this.mochila(ar);
-    const ok = extra => this.envia(ws, Object.assign({ t: "moch", n, a: acao, ok: true, inv: v.i }, extra || {}));
-    const nao = (erro, extra) => this.envia(ws, Object.assign({ t: "moch", n, a: acao, erro, inv: v.i }, extra || {}));
+    const ok = extra => this.envia(ws, Object.assign({ t: "moch", n, a: acao, ok: true, inv: v.i, prog: progDe(v) }, extra || {}));
+    const nao = (erro, extra) => this.envia(ws, Object.assign({ t: "moch", n, a: acao, erro, inv: v.i, prog: progDe(v) }, extra || {}));
     const x = await this.ctx.storage.get("exp:" + ar);
     if (acao === "ver") return ok();
     if (acao === "comer") {
@@ -401,11 +430,11 @@ export class Vila extends DurableObject {
     if (acao.startsWith("exp_")) {
       if (!x) return nao("A viagem já terminou.", { acabou: true });
       const d = EXPED[x.ilha], total = () => Object.values(x.bolsa).reduce((s, q) => s + q, 0);
-      const guarda = async extra => { await this.ctx.storage.put("exp:" + ar, x); return ok(Object.assign({ bolsa: x.bolsa }, extra || {})); };
+      const guarda = async extra => { await this.salvaMochila(ar, v); await this.ctx.storage.put("exp:" + ar, x); return ok(Object.assign({ bolsa: x.bolsa }, extra || {})); };
       if (acao === "exp_volta") {
         const motivo = ["caiu", "barco", "tempo"].includes(m.motivo) ? m.motivo : "barco";
         const r = await this.fechaViagem(ar, motivo), nv = await this.mochila(ar);
-        return this.envia(ws, { t: "moch", n, a: acao, ok: true, inv: nv.i, viagem: r });
+        return this.envia(ws, { t: "moch", n, a: acao, ok: true, inv: nv.i, prog: progDe(nv), viagem: r });
       }
       if (agora > x.fim + 5000) return nao("O tempo acabou.", { bolsa: x.bolsa });
       if (acao === "exp_ravina") { x.rav = !!m.dentro; return guarda(); }
@@ -414,11 +443,14 @@ export class Vila extends DurableObject {
         if (i < 0 || i >= qtd || String(m.i) !== String(i)) return nao("Esse veio não existe aqui.", { bolsa: x.bolsa });
         if (!this.ritmo(ar, "no", agora, 1200, 2)) return nao("Rápido demais.", { bolsa: x.bolsa });
         if (total() >= BOLSA) return nao("A bolsa está cheia.", { bolsa: x.bolsa });
+        const [fer, fam, tier] = REC_TIER[k], ft = melhorF(v, fer);
+        if (ft < tier - 1) return nao(`Precisa de ${fer} de nível ${tier - 1}.`, { bolsa: x.bolsa });
         const id = (x.rav ? "r" : "i") + k + i, no = x.nos[id] || { u: 3, v: 0 };
         if (no.u <= 0) { if (agora < no.v - 1500) return nao("Esse veio está esgotado.", { bolsa: x.bolsa }); no.u = 3; }
         if (--no.u <= 0) no.v = agora + 60e3;
         x.nos[id] = no;
-        const p = await this.perfilDe(ar), e = await this.eco(ar), q = Math.min(BOLSA - total(), (Math.random() < this.dobro(p, e) ? 2 : 1) * (x.rav && k === d.rico ? 2 : 1));
+        const p = await this.perfilDe(ar), e = await this.eco(ar), q = Math.min(BOLSA - total(), (Math.random() < Math.min(0.6, this.dobro(p, e) + ft * 0.05 + mNv(v, fam) * 0.01) ? 2 : 1) * (x.rav && k === d.rico ? 2 : 1));
+        if (ft) gasta(v, fer + "_" + ft, 1); treina(v, fam, tier * 2);
         x.bolsa[k] = (x.bolsa[k] || 0) + q; return guarda({ ganhou: { [k]: q } });
       }
       if (acao === "exp_mata") {
@@ -428,14 +460,18 @@ export class Vila extends DurableObject {
         const id = (x.rav ? "r" : "i") + k, l = (x.mon[id] || []).filter(t => agora - t < (chefe ? 600e3 : 43e3));
         if (l.length >= (chefe ? 1 : mon[k])) return nao("Ainda não voltou.", { bolsa: x.bolsa });
         // dano possível desde o começo: arma de verdade + força, um golpe a cada 0,42 s, até 2 alvos por golpe
-        const p = await this.perfilDe(ar), arma = Math.max(3, ...Object.keys(DANO).filter(w => v.i[w] > 0).map(w => DANO[w]));
+        const p = await this.perfilDe(ar), armaK = Object.keys(DANO).find(w => usavel(v, w)), escK = ESCUDOS.find(w => usavel(v, w)), arma = (DANO[armaK] || 3) * (1 + mNv(v, "espada") * 0.01);
+        x.arma = armaK || x.arma; x.esc = escK || x.esc;
         x.dano = Math.max(x.dano || 0, 0) + (agora - x.td) / 420 * (arma + this.forca(p)) * 1.25 * 2; x.td = agora;
         x.dano = Math.min(x.dano, 6000);
         if (MONSTRO[k][0] > x.dano + 60) { await this.ctx.storage.put("exp:" + ar, x); return nao("Golpes impossíveis.", { bolsa: x.bolsa }); }
         x.dano -= MONSTRO[k][0]; l.push(agora); x.mon[id] = l; x.abates = (x.abates || 0) + 1;
+        const pts = Math.max(1, Math.round(MONSTRO[k][0] / 15));
+        if (armaK) { gasta(v, armaK, 1); treina(v, "espada", pts); } if (escK) { gasta(v, escK, 1); treina(v, "escudo", Math.ceil(pts / 2)); }
         const g = {};
         if (chefe) Object.entries(MONSTRO[k][1]).forEach(([it, q]) => { g[it] = q; });
-        else { const [, it, ch, q] = MONSTRO[k], cabe = Math.min(q, BOLSA - total()); if (Math.random() < ch && cabe > 0) g[it] = cabe; }
+        else { const [, it, ch, q] = MONSTRO[k], cabe = Math.min(q, BOLSA - total()), pele = PELES[it], ft = pele ? melhorF(v, "faca") : 0;
+          if (cabe > 0 && Math.random() < ch + ft * 0.06 + (pele ? mNv(v, "pele") * 0.01 : 0)) { g[it] = cabe; if (pele) treina(v, "pele", pele); if (ft) gasta(v, "faca_" + ft, 1); } }
         Object.entries(g).forEach(([it, q]) => { x.bolsa[it] = (x.bolsa[it] || 0) + q; });
         return guarda({ ganhou: g, chefe });
       }
@@ -449,7 +485,8 @@ export class Vila extends DurableObject {
       const dia = diaBR(agora); if (v.dia !== dia) { v.dia = dia; v.col = 0; }
       if (v.col >= COLETA_DIA) return nao("Você já coletou demais hoje. Volte amanhã!");
       if ((v.i[k] || 0) >= CAB) return nao("A mochila está cheia disso (99).");
-      const q = Math.random() < this.dobro(await this.perfilDe(ar), await this.eco(ar)) ? 2 : 1;
+      const [fer, fam] = COL_FERR[k], ft = melhorF(v, fer), chance = this.dobro(await this.perfilDe(ar), await this.eco(ar)) + ft * 0.05 + mNv(v, fam) * 0.01;
+      const q = Math.random() < Math.min(0.6, chance) ? 2 : 1; if (ft) gasta(v, fer + "_" + ft, 1); treina(v, fam, 1);
       v.col = (v.col || 0) + 1; poe(v.i, k, q); await this.salvaMochila(ar, v);
       ok({ item: k, q }); return this.premia(ws, ar, "coleta", agora);
     }
@@ -459,8 +496,28 @@ export class Vila extends DurableObject {
       if (!this.ritmo(ar, "fab", agora, 1000, 3)) return nao("Calma! Rápido demais.");
       if (!temTudo(v.i, pede)) return nao("Faltam ingredientes.");
       if ((v.i[k] || 0) + sai > CAB) return nao("A mochila está cheia disso (99).");
-      tira(v.i, pede); poe(v.i, k, sai); await this.salvaMochila(ar, v);
-      ok({ item: k, q: sai }); return this.premia(ws, ar, "fabrica", agora);
+      // devolução: cada unidade de material comum pode voltar (refino mais que criação); o fôlego do dia ajuda
+      const rf = REFINO[k], gt = TIER[k], voltou = {};
+      if (gt && !v.i[k]) delete v.dur[k]; // peça nova, inteira
+      tira(v.i, pede); poe(v.i, k, sai);
+      if (rf || gt) {
+        let ch = rf ? 0.12 + mNv(v, "refino") * 0.0075 : mNv(v, "ferraria") * 0.005; const f = folego(v, agora);
+        v.fd = diaBR(agora); v.fol = f; if (f > 0) { v.fol = f - 1; ch += rf ? 0.2 : 0.1; }
+        for (const [it, q] of Object.entries(pede)) for (let c = 0; c < q; c++) if (Math.random() < ch) voltou[it] = (voltou[it] || 0) + 1;
+        Object.entries(voltou).forEach(([it, q]) => poe(v.i, it, q));
+        if (rf) treina(v, "refino", rf * 3); else treina(v, "ferraria", gt * 10);
+      }
+      await this.salvaMochila(ar, v);
+      ok({ item: k, q: sai, voltou }); return this.premia(ws, ar, "fabrica", agora);
+    }
+    if (acao === "conserta") {
+      const k = String(m.item || ""); if (!tem(TIER, k) || !(v.i[k] > 0)) return nao("Você não tem essa peça.");
+      if (!(v.dur[k] > 0)) return nao("Essa peça está inteira.");
+      if (Math.hypot(a.x - 452, a.y - 356) > 60 && Math.hypot(a.x - 470, a.y - 270) > 60) return nao("Vá até a Forja ou a Oficina para consertar.");
+      const preco = Math.max(1, Math.ceil(v.dur[k] / durMax(k) * TIER[k] * 5)), e = await this.eco(ar);
+      if (e.tic < preco) return nao(`O conserto custa ${preco} TIC e você tem ${e.tic}.`);
+      e.tic -= preco; await this.salvaEco(ar, e); delete v.dur[k]; await this.salvaMochila(ar, v);
+      ok({ item: k, preco }); return this.envia(ws, Object.assign({ t: "eco" }, this.ecoPub(e)));
     }
     if (acao === "pedido") {
       const dia = diaIlha(agora), i = m.i | 0, ped = pedidosDoDia(dia)[i]; if (!ped) return nao("Esse pedido não existe.");
@@ -627,6 +684,7 @@ export class Vila extends DurableObject {
       if (mc.ofertas.filter(o => o.a === ar).length >= 4) return responde({ t: "oferta", erro: "Sua loja já tem 4 ofertas. Retire uma para colocar outra." });
       if (mc.ofertas.length >= 200) return responde({ t: "oferta", erro: "A feira está cheia agora. Tente mais tarde." });
       const v = await this.mochila(ar); if (!temTudo(v.i, { [item]: q })) return responde({ t: "oferta", erro: "Você não tem tudo isso na mochila.", inv: v.i });
+      if (v.dur[item] > 0 && v.i[item] - q < 1) return responde({ t: "oferta", erro: "Essa peça está gasta. Conserte antes de vender.", inv: v.i });
       tira(v.i, { [item]: q }); await this.salvaMochila(ar, v);
       const o = { id: mc.seq++, a: ar, item, q, preco, em: agora }; mc.ofertas.push(o);
       await this.ctx.storage.put("mercado", mc);
@@ -681,7 +739,7 @@ export class Vila extends DurableObject {
     if (a.id) return;
     const arroba = limpaArroba(m.arroba);
     const erro = (motivo, extra) => { ws.serializeAttachment(a); this.envia(ws, Object.assign({ t: "erro", motivo }, extra || {})); };
-    if ((m.v | 0) < 2) return erro("A ilha foi atualizada. Recarregue a página para continuar jogando.");
+    if ((m.v | 0) < 3) return erro("A ilha foi atualizada. Recarregue a página para continuar jogando.");
     if (arroba.length < 2) return erro("Digite um @ válido.");
     if (PROIBIDO.some(p => arroba.includes(p)) || (await this.banidos()).has(arroba)) return erro("Esse @ não pode entrar na ilha.");
     const k = "j:" + arroba;
@@ -733,8 +791,8 @@ export class Vila extends DurableObject {
     ws.serializeAttachment(a);
     const outros = this.viajantes().filter(([w]) => w !== ws).map(([, b]) => this.publico(b));
     const niveis = (await this.ctx.storage.get("niveis")) || {};
-    const viagem = await this.fechaViagem(arroba, "sumiu"), inv = (await this.mochila(arroba)).i;
-    this.envia(ws, { t: "ok", eu: this.publico(a), codigo: codigoNovo, perfil: rec.perfil, outros, niveis, hist: this.hist || [], inv, viagem, eco: this.ecoPub(await this.eco(arroba)) });
+    const viagem = await this.fechaViagem(arroba, "sumiu"), mo = await this.mochila(arroba), inv = mo.i;
+    this.envia(ws, { t: "ok", eu: this.publico(a), codigo: codigoNovo, perfil: rec.perfil, outros, niveis, hist: this.hist || [], inv, prog: progDe(mo), viagem, eco: this.ecoPub(await this.eco(arroba)) });
     this.todos({ t: "entrou", ...this.publico(a) }, ws);
     this.hist = (this.hist || []).concat({ t: "aviso", k: "entrou", arroba, em: Date.now() }).slice(-10);
   }
