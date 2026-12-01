@@ -121,7 +121,7 @@
   function comer() {
     const v = inv(), c = COMIDAS.find(([k]) => v[k] > 0); if (!c) return false;
     if (vida() >= hpMax()) return false;
-    v[c[0]]--; S.perfil.hp = Math.min(hpMax(), S.perfil.hp + c[1]); J.salvar();
+    v[c[0]]--; J.moch('comer', { item: c[0] }); S.perfil.hp = Math.min(hpMax(), S.perfil.hp + c[1]); J.salvar();
     if (X) numero(X.eu.x, X.eu.y - 18, '+' + c[1], '#4ac07a');
     return c;
   }
@@ -219,16 +219,18 @@
       nums: [], jogo: null, abates: 0, avisou: false, golpes: [] };
     S.eu.emote = { txt: '⛵ Expedição!', ate: Date.now() + 4000 };
     ov.hidden = false; resize(); aviso(`${def.nome} · Tier ${def.tier}. O Bordon espera no cais por 10 minutos. ${def.morte === 'nada' ? 'Aqui, se cair, você volta com tudo.' : 'Cuidado: se cair, perde metade da bolsa.'}`, 6000);
-    J.salvar(); requestAnimationFrame(loop);
+    numeraNos(mapa); J.salvar(); requestAnimationFrame(loop);
   }
+  // cada veio tem um número por recurso: é assim que o servidor sabe quais já foram usados
+  function numeraNos(mapa) { const q = {}; mapa.nos.forEach(n => { n.i = q[n.k] = (q[n.k] === undefined ? -1 : q[n.k]) + 1; }); }
   // entrar e sair da ravina: guarda a ilha como estava e troca o mapa. O barco continua contando o tempo.
   const pertoBoca = () => X && (X.mapa.ravina ? Math.hypot(X.eu.x - SAIDA.x, X.eu.y - SAIDA.y) < 15 : X.mapa.boca && Math.hypot(X.eu.x - X.mapa.boca.x, X.eu.y - X.mapa.boca.y) < 20);
   function usaBoca() {
-    if (!pertoBoca()) return; X.jogo = null; X.nums = [];
+    if (!pertoBoca()) return; X.jogo = null; X.nums = []; J.moch('exp_ravina', { dentro: !X.mapa.ravina });
     if (X.mapa.ravina) { X.dentro = { mapa: X.mapa, monstros: X.monstros }; X.mapa = X.fora.mapa; X.monstros = X.fora.monstros; X.eu.x = X.fora.x; X.eu.y = X.fora.y; X.eu.inv = Date.now() + 1500; aviso('De volta à ilha. O barco está no cais, ao sul.', 3000); return; }
     const R = X.def.ravina; X.fora = { mapa: X.mapa, monstros: X.monstros, x: X.eu.x, y: X.eu.y };
     if (X.dentro) { X.mapa = X.dentro.mapa; X.monstros = X.dentro.monstros; }
-    else { X.mapa = geraRavina(X.def); X.monstros = []; Object.entries(R.monstros).forEach(([k, n]) => { for (let i = 0; i < n; i++) X.monstros.push(novoMonstro(X.mapa, k)); }); }
+    else { X.mapa = geraRavina(X.def); numeraNos(X.mapa); X.monstros = []; Object.entries(R.monstros).forEach(([k, n]) => { for (let i = 0; i < n; i++) X.monstros.push(novoMonstro(X.mapa, k)); }); }
     X.eu.x = SAIDA.x; X.eu.y = SAIDA.y - 8; X.eu.inv = Date.now() + 1500;
     aviso(`${R.nome}: veios ricos e ${O.ITENS[R.raro].n} no fundo. Se cair aqui, perde ${R.perde * 100}% da bolsa.`, 6000);
   }
@@ -243,19 +245,24 @@
   }
   function volta(motivo) {
     if (!X) return;
-    const def = X.def, b = X.bolsa, perdeu = {};
-    const perde = X.mapa.ravina ? X.mapa.ravina.perde : def.morte === 'metade' ? 0.5 : 0;
-    if (motivo === 'caiu' && perde) Object.keys(b).forEach(k => { const p = Math.ceil(b[k] * perde); perdeu[k] = p; b[k] -= p; });
-    const v = inv(); Object.entries(b).forEach(([k, n]) => { if (n > 0) v[k] = Math.min(99, (v[k] || 0) + n); });
+    // a perda e a bolsa são contadas no servidor; aqui só se fecha a tela e se mostra o resultado
     const p = S.perfil; p.exp = p.exp || { viagens: 0, abates: 0 }; p.exp.viagens++; p.exp.abates += X.abates;
     if (motivo === 'caiu') { p.hp = Math.round(hpMax() * 0.25); p.hpT = Date.now(); } else p.hpT = Date.now();
-    const trouxe = Object.entries(b).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${O.ITENS[k].i}`).join(' ') || 'nada';
-    const perda = Object.entries(perdeu).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${O.ITENS[k].i}`).join(' ');
     X = null; ov.hidden = true; J.salvar();
-    J.anuncia({ titulo: motivo === 'caiu' ? 'VOCÊ CAIU!' : 'DE VOLTA À ILHA', texto: motivo === 'caiu'
-      ? `O Bordon te puxou para o barco. Trouxe: ${trouxe}.${perda ? ' Perdeu: ' + perda + '.' : ''} Coma algo para recuperar a vida.`
-      : `${motivo === 'tempo' ? 'O tempo acabou e o Bordon zarpou. ' : ''}Trouxe para a mochila: ${trouxe}.`, dur: 9000 });
+    J.moch('exp_volta', { motivo }, r => {
+      if (r.erro || !r.viagem) { J.anuncia({ titulo: 'EXPEDIÇÃO', texto: r.erro || 'A viagem terminou.', dur: 5000 }); return; }
+      contaViagem(r.viagem);
+    });
   }
+  function contaViagem(v) {
+    const lista = o => Object.entries(o || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${O.ITENS[k].i}`).join(' ');
+    const trouxe = lista(v.trouxe) || 'nada', perda = lista(v.perdeu), perdeu = perda ? ' Perdeu: ' + perda + '.' : '';
+    J.anuncia({ titulo: v.motivo === 'caiu' ? 'VOCÊ CAIU!' : 'DE VOLTA À ILHA', texto: v.motivo === 'caiu'
+      ? `O Bordon te puxou para o barco. Trouxe: ${trouxe}.${perdeu} Coma algo para recuperar a vida.`
+      : v.motivo === 'sumiu' ? `A conexão caiu no meio da viagem e o Bordon te trouxe de volta. Trouxe: ${trouxe}.${perdeu}`
+      : `${v.motivo === 'tempo' ? 'O tempo acabou e o Bordon zarpou. ' : ''}Trouxe para a mochila: ${trouxe}.`, dur: 9000 });
+  }
+  J.aoViagem = contaViagem;
 
   // ---------------------------------------------------------------- controles
   const teclas = new Set(); let stick = null;
@@ -314,14 +321,17 @@
   }
   function mata(m) {
     m.morto = Date.now(); X.abates++; J.ganhaXp(m.d.xp);
-    if (m.d.saque) { Object.entries(m.d.saque).forEach(([k, q]) => poeNaBolsa(k, q, true)); aviso(`Você derrotou o ${m.d.nome}! O saque foi para a bolsa. Ele volta em 10 minutos.`, 6000); const p = S.perfil; p.chefes = p.chefes || {}; p.chefes[m.k] = (p.chefes[m.k] || 0) + 1; J.salvar(); }
-    else { const [item, chance, q] = m.d.drop; if (Math.random() < chance) poeNaBolsa(item, q); }
+    J.moch('exp_mata', { k: m.k }, recebeBolsa);
+    if (m.d.saque) { aviso(`Você derrotou o ${m.d.nome}! O saque foi para a bolsa. Ele volta em 10 minutos.`, 6000); const p = S.perfil; p.chefes = p.chefes || {}; p.chefes[m.k] = (p.chefes[m.k] || 0) + 1; J.salvar(); }
     numero(m.x, m.y - 22, '+' + m.d.xp + ' XP', '#bea0ff');
   }
-  function poeNaBolsa(k, n, livre) {
-    const tot = Object.values(X.bolsa).reduce((s, v) => s + v, 0), cabe = livre ? n : Math.min(n, BOLSA_MAX - tot);
-    if (cabe <= 0) { aviso('A bolsa está cheia (30). Volte ao barco para guardar na mochila.', 3500); return; }
-    X.bolsa[k] = (X.bolsa[k] || 0) + cabe; numero(X.eu.x, X.eu.y - 26, `+${cabe} ${O.ITENS[k].i}`, '#d3a55a');
+  // o servidor sorteia o que caiu e devolve a bolsa certa
+  function recebeBolsa(r) {
+    if (!X) return;
+    if (r.bolsa) X.bolsa = r.bolsa;
+    if (r.erro && r.acabou) { X = null; ov.hidden = true; J.anuncia({ titulo: 'EXPEDIÇÃO', texto: r.erro, dur: 5000 }); return; }
+    if (r.erro) { if (/bolsa/.test(r.erro)) aviso('A bolsa está cheia (30). Volte ao barco para guardar na mochila.', 3500); else if (/respondeu/.test(r.erro)) aviso(r.erro, 2500); return; }
+    Object.entries(r.ganhou || {}).forEach(([k, n], i) => numero(X.eu.x, X.eu.y - 26 - i * 8, `+${n} ${O.ITENS[k].i}`, '#d3a55a'));
   }
   function apanha(m, mult) {
     const e = X.eu, agora = Date.now(); if (agora < e.inv) return;
@@ -349,8 +359,8 @@
       if (j.tipo === 'faixa') { j.larg0 = Math.max(0.1, j.larg0 * 0.8); j.z0 = 0.05 + Math.random() * (0.9 - j.larg0); }
       else { j.fase = 'espera'; j.prox = Date.now() + 800 + Math.random() * 1500; }
       if (j.hits >= j.golpes) {
-        const n = j.no, dobro = J.bonus && Math.random() < J.bonus.dobro() ? 2 : 1;
-        X.jogo = null; poeNaBolsa(n.k, dobro * (n.rico || 1)); J.ganhaXp(RECURSO[n.k].xp);
+        const n = j.no;
+        X.jogo = null; J.moch('exp_no', { k: n.k, i: n.i }, recebeBolsa); J.ganhaXp(RECURSO[n.k].xp);
         if (--n.usos <= 0) n.volta = Date.now() + 60e3;
       }
     } else {
