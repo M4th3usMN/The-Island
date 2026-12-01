@@ -116,8 +116,8 @@
     return p.hp = clamp(p.hp, 0, hpMax());
   }
   const inv = () => { const p = S.perfil; if (!p.inv) p.inv = {}; return p.inv; };
-  const arma = () => { const v = inv(); const a = ARMAS.find(([k]) => v[k] > 0); return a ? { id: a[0], dano: a[1] } : { id: null, dano: 3 }; };
-  const escudo = () => { const v = inv(); const a = ESCUDOS.find(([k]) => v[k] > 0); return a ? { id: a[0], def: a[1] } : { id: null, def: 0 }; };
+  const arma = () => { const v = inv(); const a = ARMAS.find(([k]) => v[k] > 0 && (!J.usavel || J.usavel(k))); return a ? { id: a[0], dano: Math.round(a[1] * (1 + (J.mNv ? J.mNv('espada') : 0) * 0.01)) } : { id: null, dano: 3 }; };
+  const escudo = () => { const v = inv(); const a = ESCUDOS.find(([k]) => v[k] > 0 && (!J.usavel || J.usavel(k))); return a ? { id: a[0], def: Math.min(0.62, a[1] + (J.mNv ? J.mNv('escudo') : 0) * 0.005) } : { id: null, def: 0 }; };
   function comer() {
     const v = inv(), c = COMIDAS.find(([k]) => v[k] > 0); if (!c) return false;
     if (vida() >= hpMax()) return false;
@@ -330,7 +330,7 @@
     if (!X) return;
     if (r.bolsa) X.bolsa = r.bolsa;
     if (r.erro && r.acabou) { X = null; ov.hidden = true; J.anuncia({ titulo: 'EXPEDIÇÃO', texto: r.erro, dur: 5000 }); return; }
-    if (r.erro) { if (/bolsa/.test(r.erro)) aviso('A bolsa está cheia (30). Volte ao barco para guardar na mochila.', 3500); else if (/respondeu/.test(r.erro)) aviso(r.erro, 2500); return; }
+    if (r.erro) { if (/bolsa/.test(r.erro)) aviso('A bolsa está cheia (30). Volte ao barco para guardar na mochila.', 3500); else if (/respondeu|Precisa/.test(r.erro)) aviso(r.erro, 2500); return; }
     Object.entries(r.ganhou || {}).forEach(([k, n], i) => numero(X.eu.x, X.eu.y - 26 - i * 8, `+${n} ${O.ITENS[k].i}`, '#d3a55a'));
   }
   function apanha(m, mult) {
@@ -347,6 +347,7 @@
   function coleta() {
     const n = noPerto(); if (!n) return;
     const tot = Object.values(X.bolsa).reduce((s, v) => s + v, 0); if (tot >= BOLSA_MAX) { aviso('A bolsa está cheia (30). Volte ao barco.', 3000); return; }
+    const falta = J.faltaFerramenta && J.faltaFerramenta(RECURSO[n.k].tipo, X.def.tier); if (falta) { aviso(falta, 4500); return; }
     const R = RECURSO[n.k], fx = J.bonus ? J.bonus.faixa() : 1;
     X.jogo = Object.assign({}, R.jogo, { no: n, t0: Date.now(), hits: 0, falhas: 0, x: X.eu.x, y: X.eu.y, larg0: (R.jogo.larg || 0.25) * fx, z0: 0.2 + Math.random() * 0.5, fase: 'espera', prox: Date.now() + 800 + Math.random() * 1500 });
   }
@@ -600,12 +601,12 @@
     const lv = nivel(S.perfil.xp), hp = vida(), mx = hpMax(), a = arma(), es = escudo(), tic = ticAgora();
     const lista = Object.values(ILHAS).map(d => {
       const pode = lv >= d.lv, paga = tic >= d.tic;
-      return `<li class="${pode ? 'pode' : ''}"><i>${['🏝️', '🌲', '🐸', '🌋'][d.tier - 1]}</i><div><b>T${d.tier} · ${esc(d.nome)}</b><small>${esc(d.desc)} Recursos: ${d.recursos.map(k => O.ITENS[k].i + ' ' + O.ITENS[k].n).join(', ')}. Monstros: ${Object.keys(d.monstros).map(k => MONSTRO[k].nome).join(', ')}. Chefe: ${MONSTRO[d.chefe].nome} (${MONSTRO[d.chefe].hp} de vida). ${d.ravina ? `Ravina: ${O.ITENS[d.ravina.raro].i} ${O.ITENS[d.ravina.raro].n} e ${O.ITENS[d.ravina.rico].n} em dobro (se cair lá dentro, perde ${d.ravina.perde * 100}%). ` : ''}Se cair: ${d.morte === 'nada' ? 'volta com tudo' : 'perde metade da bolsa'}.${pode ? '' : ` Precisa do nível ${d.lv}.`}</small></div><button type="button" class="b-ouro ex-ir" data-id="${d.id}" ${pode && paga ? '' : 'disabled'}>${d.tic} TIC</button></li>`;
+      return `<li class="${pode ? 'pode' : ''}"><i>${['🏝️', '🌲', '🐸', '🌋'][d.tier - 1]}</i><div><b>T${d.tier} · ${esc(d.nome)}</b><small>${J.poder ? `Poder recomendado ${J.PODER_ILHA[d.id]} (você: ${J.poder()}). ` : ''}${esc(d.desc)} Recursos: ${d.recursos.map(k => O.ITENS[k].i + ' ' + O.ITENS[k].n).join(', ')}. Monstros: ${Object.keys(d.monstros).map(k => MONSTRO[k].nome).join(', ')}. Chefe: ${MONSTRO[d.chefe].nome} (${MONSTRO[d.chefe].hp} de vida). ${d.ravina ? `Ravina: ${O.ITENS[d.ravina.raro].i} ${O.ITENS[d.ravina.raro].n} e ${O.ITENS[d.ravina.rico].n} em dobro (se cair lá dentro, perde ${d.ravina.perde * 100}%). ` : ''}Se cair: ${d.morte === 'nada' ? 'volta com tudo' : 'perde metade da bolsa'}.${pode ? '' : ` Precisa do nível ${d.lv}.`}</small></div><button type="button" class="b-ouro ex-ir" data-id="${d.id}" ${pode && paga ? '' : 'disabled'}>${d.tic} TIC</button></li>`;
     }).join('');
     K.abrir('⛵ EXPEDIÇÕES COM O BORDON', `<p>O capitão Bordon leva você para ilhas distantes, com monstros e materiais que não existem aqui. Você tem <b>10 minutos</b> em cada viagem, e o que coletar só entra na mochila quando você voltar pelo barco.</p>
       <div class="tp-topo"><div class="tp-tic"><b>${tic}</b><span>TIC</span></div><div class="tp-rep"><span>SUA VIDA</span><b style="color:${hp < mx * 0.4 ? '#c8433a' : '#4ac07a'}">${hp}/${mx}</b><small>Arma: ${a.id ? O.ITENS[a.id].n : 'os punhos'} (dano ${a.dano}) · Defesa: ${es.id ? O.ITENS[es.id].n + ' (-' + Math.round(es.def * 100) + '%)' : 'nenhuma'}</small></div></div>
       <ul class="of-lista">${lista}</ul>
-      <p class="m-nota">A vida volta sozinha devagar na ilha principal, ou na hora comendo pão (+20), remédio (+45) poção de vida (+70) ou poção forte (+130). Em cada ilha há uma <b>ravina</b> (🕳️): entre nela para achar veios ricos e minério raro, mas lá há mais monstros e você perde mais se cair. Os monstros piscam um sinal vermelho antes de atacar: saia de perto para escapar. Com o cobre, o ferro, as madeiras, o couro e a seda, o Kasseki forja espadas, o Igor monta escudos, o Daniel prepara poções e você ergue a casa de pedra e carvalho.</p>`, el => {
+      <p class="m-nota">A vida volta sozinha devagar na ilha principal, ou na hora comendo pão (+20), remédio (+45) poção de vida (+70) ou poção forte (+130). Em cada ilha há uma <b>ravina</b> (🕳️): entre nela para achar veios ricos e minério raro, mas lá há mais monstros e você perde mais se cair. Os monstros piscam um sinal vermelho antes de atacar: saia de perto para escapar. Refine o que trouxer: o Kasseki funde barras e forja espadas e ferramentas, o Igor serra pranchas, curte couro e monta escudos, o Daniel prepara poções e você ergue a casa de pedra e carvalho.</p>`, el => {
       el.querySelectorAll('.ex-ir').forEach(b => b.onclick = () => {
         const d = ILHAS[b.dataset.id]; if (vida() < 15) { J.anuncia({ titulo: 'EXPEDIÇÃO', texto: 'Você está muito ferido. Coma algo antes de embarcar.', dur: 4000 }); return; }
         esperando = d.id; b.disabled = true; b.textContent = '...'; J.envia({ t: 'barco', ilha: d.id });
