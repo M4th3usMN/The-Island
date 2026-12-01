@@ -213,6 +213,12 @@
     }
     let from = g.from, start = g.start, arriving = false;
     if (!PREVIEW && t - m._ch < ARR) { from = { x: 392 + (rnd(m.id, 'cx') - 0.5) * 6, y: 556 }; start = m._ch; arriving = true; }
+    // quem tem chegaVoando (a Morgana) vem em linha reta pelo céu, do mar do norte, em vez do barco
+    if (arriving && m.chegaVoando) {
+      const a = { x: 40, y: 20 }, n = Math.hypot(g.to.x - a.x, g.to.y - a.y), f = (t - m._ch) / 1000 * SPEED / n;
+      if (f < 1) return { x: a.x + (g.to.x - a.x) * f, y: a.y + (g.to.y - a.y) * f, walking: false, viagem: true, voando: true, leg: g, arriving };
+      from = g.to; start = m._ch + n / SPEED * 1000;
+    }
     const rt = route(from, g.to), e = (t - start) / 1000, d = e * SPEED;
     if (d < rt.len) { const q = along(rt, d); return { x: q.x, y: q.y, walking: true, viagem: true, leg: g, arriving }; }
     if (g.pl === 'orla') {
@@ -327,7 +333,7 @@
     }
     trees.sort((a, b) => a[1] - b[1]);
     // clareira da votação (temporada.js): canteiro da Fortaleza do Dragão no alto da floresta. Filtra depois do sorteio para não mudar o resto do mapa.
-    for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i][0] - 300, (trees[i][1] - 96) * 1.3) < 34) trees.splice(i, 1);
+    for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i][0] - 300, (trees[i][1] - 96) * 1.3) < 34 || Math.hypot(trees[i][0] - 404, (trees[i][1] - 114) * 1.2) < 19) trees.splice(i, 1); // (404, 118): cabana da Morgana
     trees.forEach(([x, y, k]) => {
       if (k < 0.12) { // arvore redonda de outono
         P(c, x - 4, y - 1, 8, 2, 'rgba(0,0,0,.25)'); P(c, x, y - 2, 1, 3, '#5a3e26');
@@ -636,7 +642,17 @@
         objs.push({ y: sy, f: () => drawSheep(c, sx, sy, sec, k + (bx < ax ? 1 : 0)) });
       }
     }
-    frameChars.forEach(q => { if (!q.p.hidden) objs.push({ y: q.p.y, f: () => SP.drawCharacter(c, q.p.x, q.p.y, q.m.visual, { t: sec + q.m._i, walking: q.p.walking, side: q.side, dir: q.dir, dormindo: q.p.sleeping }) }); });
+    frameChars.forEach(q => { // em voo (chegada de vassoura): sombra no chão, rastro violeta, personagem no alto e vassoura deitada
+      if (!q.p.voando) return;
+      objs.push({ y: 9999, f: () => {
+        const x = Math.round(q.p.x), y = Math.round(q.p.y - 16 + Math.sin(sec * 3) * 1.5), s = q.side;
+        P(c, x - 5, q.p.y, 10, 2, 'rgba(0,0,0,.22)');
+        for (let i = 1; i < 9; i++) P(c, x - s * (10 + i * 4), y - 1 + Math.sin(sec * 6 + i) * 2, 2, 1, `rgba(176,106,255,${(0.9 - i * 0.1).toFixed(2)})`);
+        SP.drawCharacter(c, x, y, Object.assign({}, q.m.visual, { acessorio: null }), { t: sec, walking: false, side: s, dir: 'down', semSombra: true });
+        P(c, x - 10, y - 1, 20, 1, '#8a6234'); P(c, s > 0 ? x - 14 : x + 10, y - 2, 4, 3, '#c9a14a'); P(c, s > 0 ? x - 10 : x + 9, y - 2, 1, 3, '#6a4428');
+      } });
+    });
+    frameChars.forEach(q => { if (!q.p.hidden && !q.p.voando) objs.push({ y: q.p.y, f: () => SP.drawCharacter(c, q.p.x, q.p.y, q.m.visual, { t: sec + q.m._i, walking: q.p.walking, side: q.side, dir: q.dir, dormindo: q.p.sleeping }) }); });
     // extras (ex.: mascotes dos apoiadores, em extras.js) entram na mesma ordenação por y
     HOOKS.forEach(h => { try { h(objs, c, { t, sec, night, hrs }); } catch (e) { } });
     objs.sort((a, b) => a.y - b.y).forEach(o => o.f());
@@ -720,7 +736,7 @@
       const m = q.m, p = q.p;
       if (p.hidden) return;
       const hb = SP.hitBox(m.visual);
-      const [sx, sy] = scr(p.x, p.y + hb.t - 2);
+      const [sx, sy] = scr(p.x, p.y + hb.t - 2 - (p.voando ? 20 : 0));
       const focus = m.id === hoverId || m.id === pinnedId || m.id === cam.follow;
       if (p.sleeping) {
         const ph = (sec * 0.6 + m._i * 0.3) % 1;
@@ -773,7 +789,7 @@
     if (JOGADOS.has(m.id)) return { txt: 'Jogando agora: @' + JOGADOS.get(m.id), cls: 'ativo', p: null, jogado: true };
     const p = posAt(m, t);
     if (!p) return { txt: 'Chega ' + quando(m._ch), cls: 'pend', p: null };
-    if (p.arriving) return { txt: 'Chegando de barco agora', cls: 'and', p };
+    if (p.arriving) return { txt: m.chegaVoando ? 'Chegando voando numa vassoura' : 'Chegando de barco agora', cls: 'and', p };
     if (p.viagem) return { txt: 'A caminho: ' + placeName(p.leg.pl, m), cls: 'and', p };
     return { txt: p.leg.act, cls: p.sleeping ? 'dorm' : 'ativo', p };
   }

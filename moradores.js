@@ -502,5 +502,12 @@ window.MORADORES = [
     historia: 'Naufragou depois que algo bateu no barco e veio parar na ilha, carregando itens de culinária e uma máscara na mochila. A avó avisou: quem a usa tem 5 segundos para tirá-la antes de ser possuído, por isso ele só a usaria em último caso.',
     rotina: 'cozinheiro', casa: 'taverna', chegada: '2026-11-24T16:00:00-04:00',
     visual: { tipo: 'humano', pele: '#c08458', cabelo: 'coque', corCabelo: '#3a2416', roupa: '#d8d0b8', detalhe: '#2a6a8a', avental: '#f4efe4', calca: '#5a2a2a', chapeu: 'touca_cozinha', corChapeu: '#c83a2a', acessorio: 'concha' }
+  },
+  // 02/12: comentário do Instagram (chega voando de vassoura, com o corvo Hiro)
+  {
+    id: 'morgana', arroba: 'morgana.a.bruxa', nome: 'Morgana Vespera', profissao: 'Bruxa',
+    historia: 'Uma bruxa misteriosa e independente, que vive isolada numa cabana no fundo da floresta. Controla raízes, lança chamas violetas e invoca criaturas mágicas. O corvo negro Hiro a ajuda nos feitiços.',
+    rotina: 'bruxa', casa: 'lote:404,118', chegada: '2026-12-02T16:00:00-04:00', chegaVoando: true,
+    visual: { tipo: 'humano', pele: '#ecd2c4', cabelo: 'longo', corCabelo: '#2a1838', manto: true, roupa: '#33204a', detalhe: '#7a3ab8', calca: '#1c1428', chapeu: 'chapeu_bruxa', corChapeu: '#241634', acessorio: 'vassoura', olhos: '#8a4ad8' }
   }
 ];

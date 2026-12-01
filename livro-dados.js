@@ -81,7 +81,8 @@ window.LIVRO = {
     ketchup: ['Ketchup, espadachim.', 'Minha história? É um mistério.'],
     jonathan: ['Jonathan, curandeiro. Ouvi rumores sobre o que está acontecendo nesta ilha.', 'Resolvi vir ajudar: onde tem gente em perigo, um curandeiro faz falta.'],
     caiu: ['Caiu, engenheiro. Vim para a ilha porque ouvi rumores de um dragão.', 'Quero ver de perto o que se pode construir num lugar desses.'],
-    fabricio: ['Fabrício, cozinheiro. Algo bateu no meu barco e eu caí nesta ilha sem saber se era deserta, até encontrar gente.', 'Na mochila trago meus itens de cozinha e uma máscara que minha avó mandou nunca usar, a não ser em último caso.']
+    fabricio: ['Fabrício, cozinheiro. Algo bateu no meu barco e eu caí nesta ilha sem saber se era deserta, até encontrar gente.', 'Na mochila trago meus itens de cozinha e uma máscara que minha avó mandou nunca usar, a não ser em último caso.'],
+    morgana: ['Quero chegar na ilha, mas não pelo barco: numa vassoura voadora.', 'Morgana Vespera é uma bruxa que vive isolada em uma cabana escondida nas profundezas de uma floresta. Seu companheiro é um corvo negro chamado Hiro.']
   },
   marcos: {
     fundador: [['Ep. 1', 'Acendeu a primeira fogueira da ilha com a Fundadora.']],

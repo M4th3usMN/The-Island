@@ -200,6 +200,8 @@
   const noPerto = () => X && X.mapa.nos.find(n => n.usos > 0 && dist(n, X.eu) < 15);
   const andavel = (x, y) => X.mapa.terra(x, y) && !X.mapa.nos.some(n => n.usos > 0 && Math.hypot(n.x - x, n.y - 2 - y) < 6);
 
+  // empurra um monstro sem nunca deixá-lo sair da terra (antes dava para jogar o chefe no mar e ele travava)
+  const empurra = (m, dx, dy) => { if (X.mapa.terra(m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; } else if (X.mapa.terra(m.x + dx, m.y)) m.x += dx; else if (X.mapa.terra(m.x, m.y + dy)) m.y += dy; };
   // ---------------------------------------------------------------- combate
   function ataca() {
     const e = X.eu, agora = Date.now(); if (agora < e.atk) return;
@@ -212,7 +214,7 @@
       if (d < 9 || (d < 20 && dx * fx > -4)) {
         const crit = Math.random() < 0.1, v = Math.round(dano * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3));
         m.hp -= v; m.flash = agora; m.est = 'caca'; acertou++;
-        const k = 7 / Math.max(1, d); m.x += dx * k; m.y += dy * k;
+        const k = 7 / Math.max(1, d); empurra(m, dx * k, dy * k);
         numero(m.x, m.y - 14, (crit ? '!' : '') + v, crit ? '#ffd046' : '#fff');
         if (m.hp <= 0) mata(m);
       }
@@ -308,7 +310,7 @@
     // monstros não se empilham
     for (let a = 0; a < X.monstros.length; a++) for (let b = a + 1; b < X.monstros.length; b++) {
       const p = X.monstros[a], q = X.monstros[b]; if (p.morto || q.morto) continue;
-      const R0 = p.chefe || q.chefe ? 16 : 8, d = dist(p, q); if (d < R0 && d > 0) { const k = (R0 - d) / d / 2; p.x -= (q.x - p.x) * k; p.y -= (q.y - p.y) * k; q.x += (q.x - p.x) * k; q.y += (q.y - p.y) * k; }
+      const R0 = p.chefe || q.chefe ? 16 : 8, d = dist(p, q); if (d < R0 && d > 0) { const k = (R0 - d) / d / 2, ex = (q.x - p.x) * k, ey = (q.y - p.y) * k; empurra(p, -ex, -ey); empurra(q, ex, ey); }
     }
     X.mapa.nos.forEach(n => { if (n.usos <= 0 && agora > n.volta) n.usos = 3; });
     X.nums = X.nums.filter(n => agora - n.t < 1100);

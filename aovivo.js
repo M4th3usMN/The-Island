@@ -31,7 +31,7 @@
   let ultimo = Date.now();
   setInterval(() => {
     const t = Date.now();
-    G.MOR.forEach(m => { if (m._ch > ultimo && m._ch <= t) push({ k: 'chegada', html: `<b>${esc(m.nome)}</b> desembarcou no cais (${esc(m.profissao.toLowerCase())})`, dur: 20000 }); });
+    G.MOR.forEach(m => { if (m._ch > ultimo && m._ch <= t) push({ k: 'chegada', html: `<b>${esc(m.nome)}</b> ${m.chegaVoando ? 'chegou voando numa vassoura' : 'desembarcou no cais'} (${esc(m.profissao.toLowerCase())})`, dur: 20000 }); });
     // blocos de rotina com aviso (ex.: ronda do Morato pela orla às 9h e 21h)
     const h0 = G.localHours(ultimo), h1 = G.localHours(t);
     G.MOR.forEach(m => (m._blocos || []).forEach(b => {

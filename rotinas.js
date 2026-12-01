@@ -261,6 +261,12 @@
         [12, 13, 'taverna', 'Almoçando'], [13, 17, 'laboratorio', 'Preparando remédios'], [17, 19, 'cais', 'Examinando o dragão'], [19, 22, 'fogueira', 'Ouvindo as dores de todo mundo']],
       trabalho: ['Isso vai sarar.', 'Erva certa, dose certa.', 'Respira fundo.'], social: ['Machucou? Me chama.', 'Remédio bom é chá quente.']
     },
+    bruxa: {
+      blocos: [[4, 11, 'casa', 'Dormindo', S], [11, 14, 'floresta', 'Colhendo raízes e cogumelos'], [14, 17, 'floresta', 'Conversando com as raízes das árvores'],
+        [17, 19, 'casa', 'Preparando poções na cabana'], [19, 21, 'floresta', 'Protegendo os segredos da floresta'], [21, 23, 'fogueira', 'Olhando o fogo, em silêncio'],
+        [23, 4, 'floresta', 'Treinando as chamas violetas']],
+      trabalho: ['As raízes me obedecem.', 'Hiro, vigia o céu.', 'A floresta guarda segredos.'], social: ['Não mexa no meu caldeirão.', 'Hiro gostou de você. É raro.', 'Vim voando, é claro.']
+    },
     cozinheiro: {
       blocos: [[23, 5, 'casa', 'Dormindo', S], [5, 6, 'casa', 'Conferindo a mochila (e a máscara guardada)'], [6, 8, 'cais', 'Escolhendo o peixe do dia'],
         [8, 12, 'taverna', 'Cozinhando o almoço'], [12, 13, 'taverna', 'Servindo o almoço'], [13, 15, 'floresta', 'Colhendo temperos'],
