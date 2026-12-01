@@ -182,7 +182,7 @@
       trabalho: ['Que o tempo seja gentil.', 'Purifique-se.', 'Cada grão tem sua hora.'], social: ['Um santuário no topo da ilha...', 'Eu cuido do tempo.']
     },
     flautista: {
-      blocos: [[23, 5, 'casa', 'Dormindo', S], [5, 8, 'pasto', 'Tocando para as ovelhas acordarem'], [8, 11, 'floresta', 'Mandando aves vigiarem longe'],
+      blocos: [[23, 5, 'casa', 'Dormindo', S], [5, 8, 'pasto', 'Tocando para as ovelhas acordarem'], [8, 11, 'ravina', 'Mandando as aves vigiarem a ravina'],
         [11, 13, 'cais', 'Acalmando o dragão com a flauta'], [13, 14, 'taverna', 'Almoçando'], [14, 17, 'floresta', 'Procurando gente perdida com os lobos'],
         [17, 20, 'cais', 'Tocando para o dragão dormir'], [20, 23, 'taverna', 'Tocando na taverna']],
       trabalho: ['♪ calma, calma... ♪', 'As aves viram algo no mar.', 'Os animais me escutam.'], social: ['Toda criatura tem uma canção.', 'Guardião da Sinfonia Selvagem, prazer!']
@@ -305,7 +305,7 @@
     },
     pintor: {
       blocos: [[2, 9, 'casa', 'Dormindo', S], [9, 12, 'cais', 'Pintando o mar'], [12, 13, 'taverna', 'Almoçando'],
-        [13, 16, 'floresta', 'Pintando a floresta'], [16, 19, 'cais', 'Pintando o dragão'], [19, 22, 'fogueira', 'Pintando rostos'], [22, 2, 'casa', 'Pintando sozinho, sem dormir']],
+        [13, 16, 'ravina', 'Pintando a queda d\'água da ravina'], [16, 19, 'cais', 'Pintando o dragão'], [19, 22, 'fogueira', 'Pintando rostos'], [22, 2, 'casa', 'Pintando sozinho, sem dormir']],
       trabalho: ['Não se mexe!', 'Que luz bonita.', 'Mais azul...'], social: ['Meu nome é Leonardo. Não Jim.', 'Já fui outra pessoa.']
     },
     samurai: {
@@ -411,7 +411,7 @@
     },
     // ---- 18/11
     cacador_plantador: {
-      blocos: [[22, 5, 'casa', 'Dormindo na base da floresta', S], [5, 7, 'casa', 'Regando a plantação ao lado da base'], [7, 11, 'floresta', 'Rastreando alvos na floresta'],
+      blocos: [[22, 5, 'casa', 'Dormindo na base da floresta', S], [5, 7, 'casa', 'Regando a plantação ao lado da base'], [7, 11, 'ravina', 'Rastreando alvos perto da ravina'],
         [11, 12, 'casa', 'Colhendo a plantação da base'], [12, 13, 'taverna', 'Almoçando e ouvindo sobre recompensas'], [13, 17, 'passeio', 'Caçando recompensas pela ilha'],
         [17, 19, 'fazenda', 'Trocando sementes na fazenda'], [19, 22, 'fogueira', 'Estudando o ponto fraco de cada um na fogueira']],
       trabalho: ['Achei o ponto crítico.', 'Ninguém foge de mim.', 'Essa recompensa é minha.'], social: ['Minha base fica na floresta.', 'Quer semente? Tenho de sobra.', 'Todo mundo tem um ponto fraco.']

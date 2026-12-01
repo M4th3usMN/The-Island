@@ -66,11 +66,17 @@
     torre: { nome: 'Torre do mago', x: 190, y: 210, sx: 190, sy: 220, r: 7 },
     santuario: { nome: 'Santuário', x: 648, y: 322, sx: 648, sy: 330, r: 8 },
     ponte: { nome: 'Ponte do riacho', x: 600, y: 133, sx: 596, sy: 144, r: 6 },
-    mercearia: { nome: 'Mercearia', x: 292, y: 314, sx: 292, sy: 324, r: 9 }
+    mercearia: { nome: 'Mercearia', x: 292, y: 314, sx: 292, sy: 324, r: 9 },
+    ravina: { nome: 'Ravina', x: 472, y: 118, sx: 472, sy: 143, r: 8, sempre: true }
   };
   // construções e terrenos da expansão (Dia 3 em diante): ficam fora do sorteio do terreno original,
   // então nenhuma árvore, pedra ou caminho que já existia muda de lugar.
-  const NOVOS = new Set(['mercearia']);
+  const NOVOS = new Set(['mercearia', 'ravina']);
+  // a ravina (01/12/2026, ideia do @jester_12007): fenda na floresta do nordeste. Meia altura da fenda em cada x (0 = fora dela)
+  const RAV = { x: 472, y: 118, L: 36 };
+  const ravMeio = x => { const u = (x - RAV.x) / RAV.L; return Math.abs(u) >= 1 ? 0 : 11 * Math.sqrt(1 - u * u) + Math.sin(x * 0.55) * 1.1 * (1 - u * u); };
+  const ravY = x => RAV.y + Math.sin((x - RAV.x) * 0.07) * 3;
+  const naRavina = (x, y) => { const m = ravMeio(x); return m > 1 && Math.abs(y - ravY(x)) < m + 1; };
   const LAKE = { x: 540, y: 150, rx: 32, ry: 18 };
   const STREAM = [[566, 150], [600, 132], [640, 112], [672, 96]];
   const SLOTS = [[412, 278], [352, 240], [404, 238], [446, 302], [420, 378], [378, 384], [338, 400], [278, 354], [446, 208], [370, 208],
@@ -169,7 +175,7 @@
     return { x: L.sx + Math.cos(a) * r, y: L.sy + Math.sin(a) * r * 0.6 };
   }
   function roamPlace(m, S, k) {
-    const opts = Array.from(placesAt(S)).filter(p => p !== 'ponte' || m.id !== 'gustavo');
+    const opts = Array.from(placesAt(S)).filter(p => p !== 'ravina' && (p !== 'ponte' || m.id !== 'gustavo')); // (a ravina fica fora dos passeios para não mudar o trajeto de quem já passeia)
     return opts[Math.floor(rnd(m.id, Math.floor(S / 60000), k, 'rp') * opts.length)];
   }
   function roamSpot(m, S, k) { return spotFor(m, roamPlace(m, S, k), null, k); }
@@ -318,8 +324,9 @@
           }
         }
       };
-      NOVOS.forEach(k => { const L = LUG[k], d = Math.hypot(HUB.x - L.sx, HUB.y - L.sy), f = Math.min(1, 46 / d); cam({ x: L.sx, y: L.sy }, { x: L.sx + (HUB.x - L.sx) * f, y: L.sy + (HUB.y - L.sy) * f }, 1); });
+      NOVOS.forEach(k => { if (k === 'ravina') return; const L = LUG[k], d = Math.hypot(HUB.x - L.sx, HUB.y - L.sy), f = Math.min(1, 46 / d); cam({ x: L.sx, y: L.sy }, { x: L.sx + (HUB.x - L.sx) * f, y: L.sy + (HUB.y - L.sy) * f }, 1); });
       SLOTS_EXTRA.concat(LOTES).forEach(s => cam({ x: s[0], y: s[1] + 3 }, { x: s[0] + (HUB.x - s[0]) * 0.2, y: s[1] + 3 + (HUB.y - s[1]) * 0.2 }, 0));
+      cam({ x: LUG.ravina.sx, y: LUG.ravina.sy + 2 }, { x: LUG.ravina.sx + (HUB.x - LUG.ravina.sx) * 0.3, y: LUG.ravina.sy + 2 + (HUB.y - LUG.ravina.sy - 2) * 0.3 }, 1); // por último: não muda o sorteio dos outros
     })();
     const trees = [];
     for (let i = 0; i < 9000 && trees.length < 420; i++) {
@@ -333,7 +340,8 @@
     }
     trees.sort((a, b) => a[1] - b[1]);
     // clareira da votação (temporada.js): canteiro da Fortaleza do Dragão no alto da floresta. Filtra depois do sorteio para não mudar o resto do mapa.
-    for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i][0] - 300, (trees[i][1] - 96) * 1.3) < 34 || Math.hypot(trees[i][0] - 404, (trees[i][1] - 114) * 1.2) < 19) trees.splice(i, 1); // (404, 118): cabana da Morgana
+    for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i][0] - 300, (trees[i][1] - 96) * 1.3) < 34 || Math.hypot(trees[i][0] - 404, (trees[i][1] - 114) * 1.2) < 19
+      || Math.hypot((trees[i][0] - RAV.x) / 44, (trees[i][1] - 124) / 27) < 1) trees.splice(i, 1); // (404, 118): cabana da Morgana
     trees.forEach(([x, y, k]) => {
       if (k < 0.12) { // arvore redonda de outono
         P(c, x - 4, y - 1, 8, 2, 'rgba(0,0,0,.25)'); P(c, x, y - 2, 1, 3, '#5a3e26');
@@ -501,6 +509,40 @@
       P(c, x - 4, y + 4, 4, 4, '#8a5a30'); P(c, x - 4, y + 5, 4, 1, '#5e3c24');
       P(c, x + 4, y + 40, 1, 7, '#4a2e1a'); P(c, x + 3, y + 38, 3, 3, '#ffcc5c');
     },
+    ravina(c, L, t, night) {
+      const x0 = RAV.x - RAV.L, x1 = RAV.x + RAV.L;
+      for (let x = x0; x <= x1; x++) {
+        const m = Math.round(ravMeio(x)); if (m < 1) continue;
+        const y = Math.round(ravY(x)), a = y - m, b = y + m, h = b - a, v = (Math.imul(x, 2654435761) >>> 28), par = Math.min(h, 11 + (v % 3));
+        P(c, x, a - 2, 1, 2, v % 3 ? '#4a6a3a' : '#3a5a32');                         // beirada de capim
+        P(c, x, a, 1, h + 1, '#0a0810');                                             // o fundo
+        P(c, x, b - 5, 1, 4, '#12101c');
+        [['#8a7058', 0, 2], ['#6e5646', 2, 3], ['#584438', 5, 3], ['#3e3030', 8, 3], ['#261e26', 11, 3]].forEach(([k, d, n]) => { if (d < par) P(c, x, a + d, 1, Math.min(n, par - d), k); });
+        if (v < 4) P(c, x, a + 1, 1, Math.max(1, par - 3), '#4a3a32'); else if (v > 13) P(c, x, a + 2, 1, 2, '#9a8064'); // rachaduras e luz
+        P(c, x, b, 1, 1, '#2a2226'); P(c, x, b + 1, 1, 1, v % 2 ? '#7a6250' : '#5e4c40'); P(c, x, b + 2, 1, 1, v % 4 ? '#4a7a44' : '#3a6238');
+      }
+      // queda d'água no paredão
+      const qx = 486, qa = Math.round(ravY(qx) - ravMeio(qx)), qh = Math.round(ravMeio(qx) * 2) - 4;
+      P(c, qx - 2, qa - 3, 5, 3, '#4a8ac0'); P(c, qx - 2, qa, 5, qh, '#3a76b0');
+      for (let i = 0; i < 5; i++) { const f = (t * 1.6 + i / 5) % 1; P(c, qx - 2 + (i * 2) % 5, qa + f * (qh - 3), 1, 3, '#a8d8f2'); }
+      for (let i = 0; i < 4; i++) P(c, qx - 5 + i * 3 + Math.round(Math.sin(t * 2 + i)), qa + qh - 1 - (i % 2), 3, 1, 'rgba(220,240,255,0.45)');
+      // cristais que brilham no escuro
+      [[451, '#b06aff', '#e2c8ff'], [496, '#4ad0e8', '#d0f8ff']].forEach(([x, k, l], i) => {
+        const b = Math.round(ravY(x) + ravMeio(x)) - 1, g = 0.16 + 0.1 * Math.sin(t * 2 + i * 2);
+        c.fillStyle = k; c.globalAlpha = g; c.beginPath(); c.arc(x + 1, b - 4, 7, 0, 6.2832); c.fill(); c.globalAlpha = 1;
+        P(c, x - 3, b - 3, 2, 4, k); P(c, x, b - 7, 3, 8, k); P(c, x, b - 7, 1, 5, l); P(c, x + 4, b - 4, 2, 5, k); P(c, x + 4, b - 4, 1, 2, l);
+      });
+      // névoa no fundo
+      for (let i = 0; i < 6; i++) { const x = x0 + 12 + ((i * 11 + t * 1.5) % 48); P(c, x, ravY(x) + 2 + (i % 3) * 2, 8, 1, 'rgba(170,180,210,0.13)'); }
+      // ponte de corda (dá para atravessar)
+      const px = L.x, pa = Math.round(ravY(px) - ravMeio(px)) - 3, pb = Math.round(ravY(px) + ravMeio(px)) + 3;
+      for (let y = pa; y <= pb; y++) { const s = Math.round(Math.sin((y - pa) / (pb - pa) * Math.PI) * Math.sin(t * 1.2) * 0.8); P(c, px - 4 + s, y, 9, 1, (y - pa) % 3 === 2 ? '#3a2818' : (y - pa) % 3 ? '#8a6234' : '#a8804a'); P(c, px - 5 + s, y, 1, 1, '#c8a878'); P(c, px + 5 + s, y, 1, 1, '#c8a878'); }
+      [[px - 6, pa - 3], [px + 5, pa - 3], [px - 6, pb - 4], [px + 5, pb - 4]].forEach(([x, y]) => { P(c, x, y, 2, 6, '#5a3e26'); P(c, x, y, 1, 5, '#7a5634'); });
+      // placa
+      P(c, px + 18, pb + 3, 1, 6, '#5a3e26'); P(c, px + 14, pb - 1, 10, 5, '#a8804a'); P(c, px + 14, pb - 1, 10, 1, '#c8a06a'); P(c, px + 16, pb + 1, 6, 1, '#4a3220'); P(c, px + 16, pb + 2, 4, 1, '#4a3220');
+      // morcegos à noite
+      if (night) for (let i = 0; i < 4; i++) { const a = t * (0.8 + i * 0.13) + i * 1.7, x = px + Math.cos(a) * (14 + i * 5), y = L.y - 6 + Math.sin(a * 1.7) * 7, w = Math.floor(t * 9 + i) % 2; P(c, x, y, 2, 1, '#1a1420'); P(c, x - 2, y - w, 2, 1, '#2a2030'); P(c, x + 2, y - w, 2, 1, '#2a2030'); }
+    },
     torre(c, L, t, night) {
       const x = L.x, y = L.y;
       P(c, x - 10, y - 1, 20, 3, 'rgba(0,0,0,.35)');
@@ -621,7 +663,7 @@
 
     // objetos ordenados por y
     const places = placesAt(t), objs = [];
-    places.forEach(k => { if (DRAW[k]) objs.push({ y: k === 'arena' || k === 'fazenda' || k === 'pasto' ? LUG[k].y - 30 : k === 'cais' ? LUG[k].y - 2 : LUG[k].y, f: () => DRAW[k](c, LUG[k], sec, night, dia) }); });
+    places.forEach(k => { if (DRAW[k]) objs.push({ y: k === 'arena' || k === 'fazenda' || k === 'pasto' || k === 'ravina' ? LUG[k].y - 30 : k === 'cais' ? LUG[k].y - 2 : LUG[k].y, f: () => DRAW[k](c, LUG[k], sec, night, dia) }); });
     const sleepers = new Set();
     frameChars.forEach(q => { if (q.p.hidden && q.m._casaObj) sleepers.add(q.m._casaObj); });
     casas.forEach(h => {
@@ -700,6 +742,7 @@
       LANTERNAS.forEach(l => light(l[0], l[1] - 11, 16, 0.8));
       if (places.has('forja')) light(LUG.forja.x, LUG.forja.y - 4, 26 * flick, 0.9);
       if (places.has('taverna') && (hrs >= 15 || hrs < 2)) light(LUG.taverna.x, LUG.taverna.y, 34, 0.85);
+      { light(451, 121, 13, 0.75); light(496, 124, 12, 0.75); light(472, 121, 10, 0.5); } // cristais da ravina
       if (places.has('torre')) light(LUG.torre.x, LUG.torre.y - 30, 18, 0.8);
       if (places.has('santuario')) light(LUG.santuario.x, LUG.santuario.y - 5, 16, 0.85);
       if (places.has('laboratorio')) light(LUG.laboratorio.x + 5, LUG.laboratorio.y - 8, 12, 0.7);
@@ -1030,6 +1073,7 @@
       if (Math.hypot(x - LUG.cais.sx, y - LUG.cais.sy) < 9) return true; // cais
       if (idist(x, y) >= 0.985 || (((x - LAKE.x) / LAKE.rx) ** 2 + ((y - LAKE.y) / LAKE.ry) ** 2) < 1.1) return false;
       if (Math.hypot(x - FIRE.x, (y - FIRE.y - 2) / 0.7) < 8) return false; // fogueira
+      if (naRavina(x, y)) return Math.abs(x - RAV.x) < 5; // a fenda só se atravessa pela ponte de corda
       const agora = Date.now();
       for (const h of casas) if (x > h.x - 10 && x < h.x + 10 && y > h.y - 11 && y < h.y - 1 && h.donos.some(m => agora >= m._ch)) return false; // paredes das casas
       for (const k of ['taverna', 'forja', 'oficina', 'laboratorio', 'biblioteca', 'torre', 'mercearia']) { const L = LUG[k]; if (Math.abs(x - L.x) < 11 && y > L.y - 14 && y < L.y - 2) return false; }
