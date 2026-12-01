@@ -379,8 +379,8 @@ export class Vila extends DurableObject {
     const ecoMsg = (e, extra) => responde(Object.assign({ t: "eco" }, this.ecoPub(e), extra || {}));
     if (m.t === "eco") return ecoMsg(await this.eco(ar));
     if (m.t === "barco") { // expedições: o Bordon cobra a passagem em TIC (expedicao.js)
-      const BARCO = { t1: 10, t2: 20 }, id = String(m.ilha || "");
-      if (!BARCO[id]) return;
+      const BARCO = { t1: 10, t2: 20, t3: 35, t4: 60 }, id = String(m.ilha || "");
+      if (!Object.hasOwn(BARCO, id)) return;
       const e = await this.eco(ar);
       if (e.tic < BARCO[id]) return responde({ t: "barco", erro: `A passagem custa ${BARCO[id]} TIC e você tem ${e.tic}.` });
       e.tic -= BARCO[id]; e.viagens = (e.viagens || 0) + 1; await this.salvaEco(ar, e);
