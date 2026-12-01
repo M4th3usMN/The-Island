@@ -85,10 +85,10 @@
     if (m.t === 'casas' && T.res) { T.res.casas = m.casas; }
     if (m.t === 'voto') { if (m.res) { T.res.votacao = m.res; } if (m.erro) J.anuncia({ titulo: 'VOTAÇÃO', texto: m.erro, dur: 4000 }); else J.anuncia({ titulo: 'VOTO REGISTRADO!', texto: `Seu voto vale ${m.peso} pela sua reputação. +2 TIC e +5 de reputação.`, dur: 6000 }); redesenha(); }
     if (m.t === 'patrulha') { if (m.erro) J.anuncia({ titulo: 'VIGÍLIA', texto: m.erro, dur: 4000 }); else { T.res.evento.meu = m.meu; S.eu.emote = { txt: `Patrulha +${m.n} 🔥`, ate: Date.now() + 2000 }; } }
-    if (m.t === 'casa') { if (m.erro) J.anuncia({ titulo: 'CASA', texto: m.erro, dur: 4000 }); else { T.res.casas[S.eu.arroba] = m.nivel; J.anuncia({ titulo: 'CASA MELHORADA!', texto: `${CASA_NV[m.nivel].n}: todo mundo vê no mapa. +15 de reputação.`, dur: 6000 }); } }
-    if (m.t === 'oferta') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 5000 }); else { O.ITENS[m.o.item] && add(m.o.item, -m.o.q); J.anuncia({ titulo: 'NA FEIRA!', texto: `${m.o.q}x ${nomeItem(m.o.item)} por ${m.o.preco} TIC na sua loja.`, dur: 5000 }); redesenhaModal(); } }
-    if (m.t === 'retirar' && m.ok) { add(m.item, m.q); redesenhaModal(); }
-    if (m.t === 'comprar') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 4000 }); else { add(m.item, m.q); J.anuncia({ titulo: 'COMPRADO!', texto: `${m.q}x ${nomeItem(m.item)} da loja de @${m.de}.`, dur: 5000 }); redesenhaModal(); } }
+    if (m.t === 'casa') { if (m.erro) J.anuncia({ titulo: 'CASA', texto: m.erro, dur: 4000 }); else { J.ganhaXp(40); J.salvar(); T.res.casas[S.eu.arroba] = m.nivel; J.anuncia({ titulo: 'CASA MELHORADA!', texto: `${CASA_NV[m.nivel].n}: todo mundo vê no mapa. +15 de reputação.`, dur: 6000 }); } }
+    if (m.t === 'oferta') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 5000 }); else { J.anuncia({ titulo: 'NA FEIRA!', texto: `${m.o.q}x ${nomeItem(m.o.item)} por ${m.o.preco} TIC na sua loja.`, dur: 5000 }); redesenhaModal(); } }
+    if (m.t === 'retirar') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 4000 }); else redesenhaModal(); }
+    if (m.t === 'comprar') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 4000 }); else { J.anuncia({ titulo: 'COMPRADO!', texto: `${m.q}x ${nomeItem(m.item)} da loja de @${m.de}.`, dur: 5000 }); redesenhaModal(); } }
     if (m.t === 'equip') { if (m.erro) J.anuncia({ titulo: 'ARMEIRO', texto: m.erro, dur: 4000 }); else { equipar(m.id, true); J.anuncia({ titulo: 'EQUIPAMENTO NOVO!', texto: `${EQUIP[m.id].i} ${EQUIP[m.id].n}: ${EQUIP[m.id].d}. Já está equipado.`, dur: 6000 }); redesenhaModal(); } }
     if (m.t === 'pix' || m.t === 'pixstatus') pixMsg(m);
   });
@@ -116,7 +116,6 @@
 
   // ---------------------------------------------------------------- inventário (o mesmo da mochila)
   const inv = () => { const p = S.perfil; if (!p.inv) p.inv = {}; return p.inv; };
-  const add = (k, n) => { const v = inv(); v[k] = Math.max(0, Math.min(99, (v[k] || 0) + n)); J.salvar(); };
   const nomeItem = k => O.ITENS[k] ? O.ITENS[k].i + ' ' + O.ITENS[k].n : k;
   const temTudo = pede => Object.entries(pede).every(([k, n]) => (inv()[k] || 0) >= n);
   const pedeTxt = pede => Object.entries(pede).map(([k, n]) => `${n} ${O.ITENS[k] ? O.ITENS[k].i : k}`).join(' + ');
@@ -184,16 +183,17 @@
     const nx = CASA_NV[n]; if (!temTudo(nx.pede)) return;
     minijogo({ titulo: 'OBRA · ' + nx.n.toUpperCase(), tipo: 'faixa', golpes: 3, vel: 1.4, larg: 0.24, txt: 'Martele as tábuas quando o marcador passar na faixa' }, ok => {
       if (!ok) return;
-      Object.entries(nx.pede).forEach(([k, q]) => add(k, -q)); J.ganhaXp(40);
       J.envia({ t: 'casa', n });
     });
   }
   function abrirPresente(pr) {
     minijogo({ titulo: 'PRESENTE DE NATAL', tipo: 'cores', golpes: 2, txt: 'Desamarre a fita só quando ela ficar VERDE' }, ok => {
       if (!ok) return;
-      const p = S.perfil; p.natal = p.natal || {}; p.natal[pr.dia] = 1; J.salvar();
-      const premio = ['pao', 'madeira', 'erva', 'minerio', 'tabua', 'prego'][pr.dia % 6]; add(premio, 2); J.ganhaXp(30); ganho('presente');
-      J.anuncia({ titulo: '🎁 FELIZ NATAL!', texto: `Dentro do presente: 2x ${nomeItem(premio)}. Amanhã tem outro escondido pela ilha!`, dur: 6000 });
+      J.moch('presente', {}, r => {
+        if (r.erro) { S.eu.emote = { txt: r.erro, ate: Date.now() + 2600 }; return; }
+        const p = S.perfil; p.natal = p.natal || {}; p.natal[pr.dia] = 1; J.ganhaXp(30); J.salvar();
+        J.anuncia({ titulo: '🎁 FELIZ NATAL!', texto: `Dentro do presente: ${r.q}x ${nomeItem(r.item)}. Amanhã tem outro escondido pela ilha!`, dur: 6000 });
+      });
     });
   }
   let bT = null;
@@ -291,7 +291,7 @@
       const q = EQUIP[b.dataset.id]; K.fechar();
       const lug = L.forja; J.anuncia({ titulo: 'FORJAR ' + q.n.toUpperCase(), texto: `Vá até a forja e jogue o minijogo do ferreiro.`, dur: 4000 });
       setTimeout(() => minijogo({ titulo: 'FORJA · ' + q.n.toUpperCase(), tipo: 'faixa', golpes: 3, vel: 1.5, larg: 0.22, txt: 'Bata no ferro quando o marcador passar na faixa' }, ok => {
-        if (!ok || !temTudo(q.forja)) return; Object.entries(q.forja).forEach(([k, n]) => add(k, -n)); J.ganhaXp(25); J.envia({ t: 'equip_forja', id: b.dataset.id });
+        if (!ok || !temTudo(q.forja)) return; J.ganhaXp(25); J.envia({ t: 'equip_forja', id: b.dataset.id });
       }), dist(S.eu, { x: lug.sx, y: lug.sy }) < 40 ? 200 : 999999);
       if (dist(S.eu, { x: lug.sx, y: lug.sy }) >= 40) { S.camLivre = true; G.cam.x = lug.sx; G.cam.y = lug.sy - 8; }
     });
