@@ -75,7 +75,7 @@ const LOJA = { tricornio: [3, "Tricórnio pirata"], capa: [5, "Capa de veludo"],
 const COM = { id: "ep7", titulo: "Ep. 7 · Preparar a ilha contra o Reino do Sul", meta: 300 };
 const ITENS_COM = new Set(["trigo", "madeira", "minerio", "erva", "pao", "lamina", "lamina_enc", "remedio"]);
 const LIMITE_DIA = 30;
-const TEMPORADA_MSG = new Set(["barco", "ganho", "votar", "patrulha", "casa", "oferta", "retirar", "comprar", "equip_compra", "equip_forja", "eco"]);
+const TEMPORADA_MSG = new Set(["barco", "ganho", "votar", "patrulha", "casa", "oferta", "retirar", "comprar", "equip_compra", "equip_forja", "eco", "moch"]);
 
 // ---------------------------------------------------------------------------
 // TEMPORADA (atualizações de novembro/dezembro): reputação, TIC, ranking, votação,
@@ -96,6 +96,58 @@ const NATAL = { inicio: Date.parse("2026-12-19T00:00:00-03:00"), fim: Date.parse
 const EQUIP = { luvas_ferreiro: 40, botas_andarilho: 40, lanterna_costa: 40, lamina_runica: 120, manto_aprendiz: 120, amuleto_dragao: 250 };
 const EQUIP_FORJA = new Set(["luvas_ferreiro", "botas_andarilho", "lanterna_costa"]);
 const TICPACK = { tic20: [2, 20, "20 TIC (Bronze)"], tic55: [5, 55, "55 TIC (Prata)"], tic120: [10, 120, "120 TIC (Ouro)"], tic260: [20, 260, "260 TIC (Diamante)"] };
+// ---------------------------------------------------------------------------
+// MOCHILA (fase 2 da economia, 01/12/2026): o servidor é o dono dos itens. O site só pede a ação;
+// aqui se confere material, limite, tempo e bolsa. As tabelas repetem oficios.js, temporada.js e expedicao.js.
+const ITENS = new Set(("trigo madeira minerio erva pao lamina lamina_enc remedio tabua prego pedra cobre pinho ferro carvalho couro seda espada_cobre espada_ferro escudo_pinho escudo_carvalho pocao " +
+  "estanho prata cobalto mogno ambar mithril ebano rubi couro_grosso escama espada_bronze espada_prata espada_cobalto espada_ambar espada_mithril espada_rubi escudo_cobalto escudo_mithril pocao_forte").split(" "));
+const CAB = 99, COLETA_DIA = 600, BOLSA = 30, EXP_MS = 10 * 60e3;
+const COLETA = { trigo: [282, 426, 30], madeira: [350, 228, 30], minerio: [566, 228, 26], erva: [540, 182, 26] };
+const RECEITA = {
+  pao: [{ trigo: 3 }], lamina: [{ minerio: 2, madeira: 1, pao: 1 }], lamina_enc: [{ lamina: 1, erva: 1 }], remedio: [{ erva: 3 }],
+  tabua: [{ madeira: 2 }, 2], pedra: [{ minerio: 2 }], prego: [{ minerio: 1, pao: 1 }, 3],
+  espada_cobre: [{ cobre: 3, pinho: 1 }], espada_ferro: [{ ferro: 3, carvalho: 1, couro: 1 }], escudo_pinho: [{ pinho: 4, cobre: 1 }], escudo_carvalho: [{ carvalho: 4, ferro: 2, couro: 1 }],
+  pocao: [{ erva: 2, seda: 1 }], espada_bronze: [{ cobre: 3, estanho: 2, couro: 1 }], espada_prata: [{ prata: 3, ferro: 1, carvalho: 1, couro: 2 }],
+  espada_cobalto: [{ cobalto: 4, mogno: 1, couro_grosso: 2 }], espada_ambar: [{ cobalto: 3, ambar: 2, mogno: 1, couro_grosso: 2 }],
+  espada_mithril: [{ mithril: 4, ebano: 1, escama: 2 }], espada_rubi: [{ mithril: 3, rubi: 2, ebano: 1, escama: 3 }],
+  escudo_cobalto: [{ cobalto: 3, mogno: 4, couro_grosso: 1 }], escudo_mithril: [{ mithril: 3, ebano: 4, escama: 2 }], pocao_forte: [{ erva: 3, seda: 2, ambar: 1 }]
+};
+const PEDIDOS = [["pao", 2], ["remedio", 1], ["lamina_enc", 1], ["lamina", 1], ["pao", 1], ["trigo", 3], ["madeira", 2], ["erva", 3], ["minerio", 2]];
+const CASA_PEDE = [null, { tabua: 4, prego: 2 }, { tabua: 6, prego: 4, pedra: 3 }, { tabua: 8, prego: 6, pedra: 6 }, { carvalho: 6, ferro: 3, pedra: 4, pinho: 4 }];
+const FORJA_PEDE = { luvas_ferreiro: { minerio: 2, pao: 1 }, botas_andarilho: { madeira: 3, erva: 2 }, lanterna_costa: { lamina: 1, madeira: 2 } };
+const COMIDA = new Set(["pao", "remedio", "pocao", "pocao_forte"]);
+const PRESENTE = [[248, 330], [470, 300], [560, 380], [300, 420], [430, 230], [620, 300], [200, 260], [390, 470]], PREMIO = ["pao", "madeira", "erva", "minerio", "tabua", "prego"];
+// expedições: nível, perda ao cair (ilha, ravina), recursos (9 nós cada), veio rico (8 nós, x2), raro (6 nós), monstros e chefe
+const EXPED = {
+  t1: { tic: 10, lv: 1, perde: 0, perdeRav: 0.5, nos: ["cobre", "pinho"], rico: "cobre", raro: "estanho", mon: { caranguejo: 6, javali: 4 }, monRav: { morcego: 10, javali: 4 }, chefe: "rei_caranguejo" },
+  t2: { tic: 20, lv: 3, perde: 0.5, perdeRav: 0.75, nos: ["ferro", "carvalho"], rico: "ferro", raro: "prata", mon: { lobo: 6, aranha: 5 }, monRav: { esqueleto: 10, aranha: 5 }, chefe: "lobo_alfa" },
+  t3: { tic: 35, lv: 6, perde: 0.5, perdeRav: 0.75, nos: ["cobalto", "mogno"], rico: "cobalto", raro: "ambar", mon: { sapo: 7, serpente: 5 }, monRav: { fungo: 11, serpente: 5 }, chefe: "serpe_brejo" },
+  t4: { tic: 60, lv: 10, perde: 0.5, perdeRav: 0.75, nos: ["mithril", "ebano"], rico: "mithril", raro: "rubi", mon: { salamandra: 7, golem: 5 }, monRav: { espectro: 11, golem: 5 }, chefe: "senhor_brasa" }
+};
+// monstro: [vida, item, chance, quantidade] ou [vida, saque do chefe]
+const MONSTRO = {
+  caranguejo: [18, "cobre", 0.5, 1], javali: [30, "couro", 0.6, 1], lobo: [40, "couro", 0.7, 2], aranha: [32, "seda", 0.7, 1], sapo: [70, "couro_grosso", 0.7, 1], serpente: [85, "couro_grosso", 0.6, 1],
+  salamandra: [120, "escama", 0.7, 1], golem: [190, "escama", 0.8, 1], morcego: [24, "couro", 0.4, 1], esqueleto: [55, "ferro", 0.5, 1], fungo: [95, "seda", 0.5, 1], espectro: [150, "mithril", 0.4, 1],
+  rei_caranguejo: [450, { cobre: 6, couro: 2, pinho: 3 }], lobo_alfa: [800, { ferro: 6, couro: 4, seda: 3, carvalho: 3 }], serpe_brejo: [1400, { cobalto: 6, couro_grosso: 5, mogno: 3, ambar: 1 }], senhor_brasa: [2400, { mithril: 6, escama: 5, ebano: 3, rubi: 1 }]
+};
+const DANO = { espada_rubi: 44, espada_mithril: 36, espada_ambar: 29, espada_cobalto: 24, espada_prata: 19, espada_ferro: 15, espada_bronze: 12, espada_cobre: 10, lamina_enc: 8, lamina: 6 };
+const tem = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const DIA2 = Date.parse("2026-11-03T21:00:00-03:00"), diaIlha = t => (t < DIA2 ? 1 : 2 + Math.floor((t - DIA2) / 864e5));
+// o mesmo sorteio de ilha.js, para os pedidos do dia serem iguais no site e no servidor
+function hs(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+function rnd(...l) {
+  let h = 0x9e3779b9;
+  for (const v of l) { const n = typeof v === "number" ? (Math.floor(v) % 2147483647) : hs(String(v)); h = Math.imul(h ^ n, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; }
+  return (h >>> 0) / 4294967296;
+}
+const pedidosDoDia = dia => PEDIDOS.map((p, i) => [rnd("pedido", dia, i), i]).sort((x, y) => x[0] - y[0]).slice(0, 3).map(x => PEDIDOS[x[1]]);
+function limpaInv(v) {
+  const o = {}; if (v && typeof v === "object") for (const k of Object.keys(v)) { const n = Math.floor(Number(v[k])); if (ITENS.has(k) && n > 0) o[k] = Math.min(CAB, n); }
+  return o;
+}
+const temTudo = (i, pede) => Object.entries(pede).every(([k, n]) => (i[k] || 0) >= n);
+const tira = (i, pede) => Object.entries(pede).forEach(([k, n]) => { i[k] = (i[k] || 0) - n; if (i[k] <= 0) delete i[k]; });
+const poe = (i, k, n) => { i[k] = Math.min(CAB, (i[k] || 0) + n); };
 const diaBR = t => new Date(t - 3 * 3600e3).toISOString().slice(0, 10);
 function limpaPerfil(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
@@ -272,23 +324,6 @@ export class Vila extends DurableObject {
     } else if (m.t === "pixstatus") {
       const id = String(m.id || "").replace(/\D/g, "").slice(0, 20);
       if (id) this.envia(ws, Object.assign({ t: "pixstatus", id }, await this.confere(id)));
-    } else if (m.t === "entrega") {
-      // Ofícios: cada entrega de pedido enche a barra da comunidade do episódio (limite por pessoa por dia)
-      const item = String(m.item || ""), q = Math.max(1, Math.min(5, m.q | 0));
-      if (ITENS_COM.has(item) && agora - (a.en || 0) > 1200) {
-        a.en = agora;
-        const c = await this.comunidade(), dia = new Date(agora - 3 * 3600e3).toISOString().slice(0, 10);
-        if (c.hoje.dia !== dia) c.hoje = { dia, por: {} };
-        const ja = c.hoje.por[a.arroba] || 0, vale = Math.max(0, Math.min(q, LIMITE_DIA - ja));
-        if (vale > 0) {
-          const antes = c.total;
-          c.total += vale; c.hoje.por[a.arroba] = ja + vale; c.por[a.arroba] = (c.por[a.arroba] || 0) + vale;
-          await this.ctx.storage.put("com:" + COM.id, c);
-          this.todos({ t: "comunidade", total: c.total, meta: COM.meta });
-          const marco = [0.25, 0.5, 0.75, 1].find(f => antes < COM.meta * f && c.total >= COM.meta * f);
-          if (marco) this.aviso({ t: "aviso", k: "comunidade", v: String(Math.round(marco * 100)), arroba: a.arroba, em: agora });
-        }
-      }
     } else if (m.t === "perfil") {
       const p = limpaPerfil(m.perfil);
       if (p && agora - (a.st || 0) > 3000) {
@@ -298,10 +333,152 @@ export class Vila extends DurableObject {
         const niv = (await this.ctx.storage.get("niveis")) || {};
         if (niv[a.arroba] !== lv) { niv[a.arroba] = lv; await this.ctx.storage.put("niveis", niv); }
         await this.rankXp(a.arroba, p.xp);
+        p.inv = (await this.mochila(a.arroba)).i;
         await this.salva(a.arroba, { perfil: p });
       }
     }
     ws.serializeAttachment(a);
+  }
+
+  // ---------------------------------------------------------------- MOCHILA
+  async mochila(arroba) {
+    let v = await this.ctx.storage.get("inv:" + arroba);
+    if (!v) { // migração: uma vez só, a partir do último progresso salvo no servidor
+      const rec = await this.ctx.storage.get("j:" + arroba), p = (rec && rec.perfil) || {}, dia = diaIlha(Date.now());
+      v = { i: limpaInv(p.inv), em: Date.now(), ped: { dia, f: {} }, natal: {} };
+      if (p.ped && p.ped.dia === dia && p.ped.feitos) [0, 1, 2].forEach(k => { if (p.ped.feitos[k]) v.ped.f[k] = 1; });
+      await this.ctx.storage.put("inv:" + arroba, v);
+    }
+    return v;
+  }
+  async salvaMochila(arroba, v) { await this.ctx.storage.put("inv:" + arroba, v); }
+  // ritmo: no máximo `cap` ações seguidas e depois uma a cada `ms`
+  ritmo(arroba, tipo, agora, ms, cap) {
+    const k = tipo + ":" + arroba; this.rit = this.rit || new Map(); if (this.rit.size > 2000) this.rit.clear();
+    const b = this.rit.get(k) || { n: cap, t: agora }; b.n = Math.min(cap, b.n + (agora - b.t) / ms); b.t = agora; this.rit.set(k, b);
+    if (b.n < 1) return false; b.n -= 1; return true;
+  }
+  async perfilDe(arroba) { const r = await this.ctx.storage.get("j:" + arroba); return (r && r.perfil) || {}; }
+  nivelDe(p) { return nivel((Number(p.xp) || 0) * (p.xp2 ? 1 : 2.5)); }
+  forca(p) { return Math.max(0, Math.min(10, (p.attr && p.attr.for) | 0, 2 + this.nivelDe(p))); }
+  dobro(p, e) { return Math.min(0.6, this.forca(p) * 0.04 + ((e.equip || []).includes("lamina_runica") && Array.isArray(p.eqp) && p.eqp.includes("lamina_runica") ? 0.25 : 0)); }
+  async premia(ws, arroba, k, agora) { const r = await this.ganha(arroba, k, agora); if (r) this.envia(ws, Object.assign({ t: "eco" }, this.ecoPub(r.e), { ganho: { k, tic: r.tic, rep: r.rep } })); }
+  // cada pedido entregue enche a barra da comunidade do episódio (limite por pessoa por dia)
+  async contaEntrega(arroba, item, q, agora) {
+    if (!ITENS_COM.has(item)) return;
+    const c = await this.comunidade(), dia = diaBR(agora);
+    if (c.hoje.dia !== dia) c.hoje = { dia, por: {} };
+    const ja = c.hoje.por[arroba] || 0, vale = Math.max(0, Math.min(q, LIMITE_DIA - ja));
+    if (vale <= 0) return;
+    const antes = c.total;
+    c.total += vale; c.hoje.por[arroba] = ja + vale; c.por[arroba] = (c.por[arroba] || 0) + vale;
+    await this.ctx.storage.put("com:" + COM.id, c);
+    this.todos({ t: "comunidade", total: c.total, meta: COM.meta });
+    const marco = [0.25, 0.5, 0.75, 1].find(f => antes < COM.meta * f && c.total >= COM.meta * f);
+    if (marco) this.aviso({ t: "aviso", k: "comunidade", v: String(Math.round(marco * 100)), arroba, em: agora });
+  }
+  // fim da viagem: aplica a perda e guarda a bolsa na mochila. "sumiu" = a conexão caiu no meio: vale a regra de quem cai
+  async fechaViagem(arroba, motivo) {
+    const x = await this.ctx.storage.get("exp:" + arroba); if (!x) return null;
+    const d = EXPED[x.ilha], trouxe = {}, perdeu = {}, tarde = Date.now() >= x.fim - 5000;
+    const taxa = motivo === "caiu" || (motivo === "sumiu" && !tarde) ? (x.rav ? d.perdeRav : d.perde) : 0;
+    const v = await this.mochila(arroba);
+    for (const [k, n] of Object.entries(x.bolsa)) { const p = Math.ceil(n * taxa), f = n - p; if (p > 0) perdeu[k] = p; if (f > 0) { trouxe[k] = f; poe(v.i, k, f); } }
+    await this.ctx.storage.delete("exp:" + arroba); await this.salvaMochila(arroba, v);
+    return { ilha: x.ilha, motivo, trouxe, perdeu, abates: x.abates || 0 };
+  }
+  async msgMochila(ws, a, m, agora) {
+    const ar = a.arroba, n = m.n | 0, acao = String(m.a || "");
+    const v = await this.mochila(ar);
+    const ok = extra => this.envia(ws, Object.assign({ t: "moch", n, a: acao, ok: true, inv: v.i }, extra || {}));
+    const nao = (erro, extra) => this.envia(ws, Object.assign({ t: "moch", n, a: acao, erro, inv: v.i }, extra || {}));
+    const x = await this.ctx.storage.get("exp:" + ar);
+    if (acao === "ver") return ok();
+    if (acao === "comer") {
+      const k = String(m.item || ""); if (!COMIDA.has(k) || !(v.i[k] > 0)) return nao("Você não tem essa comida.");
+      tira(v.i, { [k]: 1 }); await this.salvaMochila(ar, v); return ok({ item: k });
+    }
+    if (acao.startsWith("exp_")) {
+      if (!x) return nao("A viagem já terminou.", { acabou: true });
+      const d = EXPED[x.ilha], total = () => Object.values(x.bolsa).reduce((s, q) => s + q, 0);
+      const guarda = async extra => { await this.ctx.storage.put("exp:" + ar, x); return ok(Object.assign({ bolsa: x.bolsa }, extra || {})); };
+      if (acao === "exp_volta") {
+        const motivo = ["caiu", "barco", "tempo"].includes(m.motivo) ? m.motivo : "barco";
+        const r = await this.fechaViagem(ar, motivo), nv = await this.mochila(ar);
+        return this.envia(ws, { t: "moch", n, a: acao, ok: true, inv: nv.i, viagem: r });
+      }
+      if (agora > x.fim + 5000) return nao("O tempo acabou.", { bolsa: x.bolsa });
+      if (acao === "exp_ravina") { x.rav = !!m.dentro; return guarda(); }
+      if (acao === "exp_no") {
+        const k = String(m.k || ""), i = m.i | 0, qtd = x.rav ? (k === d.rico ? 8 : k === d.raro ? 6 : 0) : d.nos.includes(k) ? 9 : 0;
+        if (i < 0 || i >= qtd || String(m.i) !== String(i)) return nao("Esse veio não existe aqui.", { bolsa: x.bolsa });
+        if (!this.ritmo(ar, "no", agora, 1200, 2)) return nao("Rápido demais.", { bolsa: x.bolsa });
+        if (total() >= BOLSA) return nao("A bolsa está cheia.", { bolsa: x.bolsa });
+        const id = (x.rav ? "r" : "i") + k + i, no = x.nos[id] || { u: 3, v: 0 };
+        if (no.u <= 0) { if (agora < no.v - 1500) return nao("Esse veio está esgotado.", { bolsa: x.bolsa }); no.u = 3; }
+        if (--no.u <= 0) no.v = agora + 60e3;
+        x.nos[id] = no;
+        const p = await this.perfilDe(ar), e = await this.eco(ar), q = Math.min(BOLSA - total(), (Math.random() < this.dobro(p, e) ? 2 : 1) * (x.rav && k === d.rico ? 2 : 1));
+        x.bolsa[k] = (x.bolsa[k] || 0) + q; return guarda({ ganhou: { [k]: q } });
+      }
+      if (acao === "exp_mata") {
+        const k = String(m.k || ""), chefe = !x.rav && k === d.chefe, mon = x.rav ? d.monRav : d.mon;
+        if (!chefe && !tem(mon, k)) return nao("Esse monstro não vive aqui.", { bolsa: x.bolsa });
+        // cada espécie volta 45 s depois de morrer (o chefe, 10 min)
+        const id = (x.rav ? "r" : "i") + k, l = (x.mon[id] || []).filter(t => agora - t < (chefe ? 600e3 : 43e3));
+        if (l.length >= (chefe ? 1 : mon[k])) return nao("Ainda não voltou.", { bolsa: x.bolsa });
+        // dano possível desde o começo: arma de verdade + força, um golpe a cada 0,42 s, até 2 alvos por golpe
+        const p = await this.perfilDe(ar), arma = Math.max(3, ...Object.keys(DANO).filter(w => v.i[w] > 0).map(w => DANO[w]));
+        x.dano = Math.max(x.dano || 0, 0) + (agora - x.td) / 420 * (arma + this.forca(p)) * 1.25 * 2; x.td = agora;
+        x.dano = Math.min(x.dano, 6000);
+        if (MONSTRO[k][0] > x.dano + 60) { await this.ctx.storage.put("exp:" + ar, x); return nao("Golpes impossíveis.", { bolsa: x.bolsa }); }
+        x.dano -= MONSTRO[k][0]; l.push(agora); x.mon[id] = l; x.abates = (x.abates || 0) + 1;
+        const g = {};
+        if (chefe) Object.entries(MONSTRO[k][1]).forEach(([it, q]) => { g[it] = q; });
+        else { const [, it, ch, q] = MONSTRO[k], cabe = Math.min(q, BOLSA - total()); if (Math.random() < ch && cabe > 0) g[it] = cabe; }
+        Object.entries(g).forEach(([it, q]) => { x.bolsa[it] = (x.bolsa[it] || 0) + q; });
+        return guarda({ ganhou: g, chefe });
+      }
+      return nao("Ação desconhecida.");
+    }
+    if (x) return nao("Você está em viagem.");
+    if (acao === "coleta") {
+      const k = String(m.item || ""); if (!tem(COLETA, k)) return nao("Isso não se coleta aqui.");
+      const [cx, cy, r] = COLETA[k]; if (Math.hypot(a.x - cx, a.y - cy) > r + 30) return nao("Chegue mais perto.");
+      if (!this.ritmo(ar, "coleta", agora, 1000, 3)) return nao("Calma! Rápido demais.");
+      const dia = diaBR(agora); if (v.dia !== dia) { v.dia = dia; v.col = 0; }
+      if (v.col >= COLETA_DIA) return nao("Você já coletou demais hoje. Volte amanhã!");
+      if ((v.i[k] || 0) >= CAB) return nao("A mochila está cheia disso (99).");
+      const q = Math.random() < this.dobro(await this.perfilDe(ar), await this.eco(ar)) ? 2 : 1;
+      v.col = (v.col || 0) + 1; poe(v.i, k, q); await this.salvaMochila(ar, v);
+      ok({ item: k, q }); return this.premia(ws, ar, "coleta", agora);
+    }
+    if (acao === "fabrica") {
+      const k = String(m.item || ""); if (!tem(RECEITA, k)) return nao("Essa receita não existe.");
+      const [pede, sai = 1] = RECEITA[k];
+      if (!this.ritmo(ar, "fab", agora, 1000, 3)) return nao("Calma! Rápido demais.");
+      if (!temTudo(v.i, pede)) return nao("Faltam ingredientes.");
+      if ((v.i[k] || 0) + sai > CAB) return nao("A mochila está cheia disso (99).");
+      tira(v.i, pede); poe(v.i, k, sai); await this.salvaMochila(ar, v);
+      ok({ item: k, q: sai }); return this.premia(ws, ar, "fabrica", agora);
+    }
+    if (acao === "pedido") {
+      const dia = diaIlha(agora), i = m.i | 0, ped = pedidosDoDia(dia)[i]; if (!ped) return nao("Esse pedido não existe.");
+      if (v.ped.dia !== dia) v.ped = { dia, f: {} };
+      if (v.ped.f[i]) return nao("Esse pedido já foi entregue hoje.", { feito: true });
+      if (!temTudo(v.i, { [ped[0]]: ped[1] })) return nao("Você não tem o que ele pediu.");
+      tira(v.i, { [ped[0]]: ped[1] }); v.ped.f[i] = 1; await this.salvaMochila(ar, v);
+      await this.contaEntrega(ar, ped[0], ped[1], agora);
+      ok({ i }); return this.premia(ws, ar, "pedido", agora);
+    }
+    if (acao === "presente") {
+      if (agora < NATAL.inicio || agora > NATAL.fim) return nao("Ainda não é Natal na ilha.");
+      const dia = diaIlha(agora); if (v.natal[dia]) return nao("Você já abriu o presente de hoje.");
+      const [px, py] = PRESENTE[dia % PRESENTE.length]; if (Math.hypot(a.x - px, a.y - py) > 44) return nao("Chegue mais perto.");
+      v.natal[dia] = 1; const k = PREMIO[dia % 6]; poe(v.i, k, 2); await this.salvaMochila(ar, v);
+      ok({ item: k, q: 2 }); return this.premia(ws, ar, "presente", agora);
+    }
+    return nao("Ação desconhecida.");
   }
 
   // ---------------------------------------------------------------- TEMPORADA
@@ -377,19 +554,23 @@ export class Vila extends DurableObject {
   async msgTemporada(ws, a, m, agora) {
     const ar = a.arroba, responde = (x) => this.envia(ws, x);
     const ecoMsg = (e, extra) => responde(Object.assign({ t: "eco" }, this.ecoPub(e), extra || {}));
+    if (m.t === "moch") return this.msgMochila(ws, a, m, agora);
     if (m.t === "eco") return ecoMsg(await this.eco(ar));
     if (m.t === "barco") { // expedições: o Bordon cobra a passagem em TIC (expedicao.js)
-      const BARCO = { t1: 10, t2: 20, t3: 35, t4: 60 }, id = String(m.ilha || "");
-      if (!Object.hasOwn(BARCO, id)) return;
+      const id = String(m.ilha || ""); if (!tem(EXPED, id)) return;
+      const d = EXPED[id], lv = this.nivelDe(await this.perfilDe(ar));
+      if (lv < d.lv) return responde({ t: "barco", erro: `Essa ilha precisa do nível ${d.lv}.` });
       const e = await this.eco(ar);
-      if (e.tic < BARCO[id]) return responde({ t: "barco", erro: `A passagem custa ${BARCO[id]} TIC e você tem ${e.tic}.` });
-      e.tic -= BARCO[id]; e.viagens = (e.viagens || 0) + 1; await this.salvaEco(ar, e);
-      responde({ t: "barco", ok: true, ilha: id }); return ecoMsg(e);
+      if (e.tic < d.tic) return responde({ t: "barco", erro: `A passagem custa ${d.tic} TIC e você tem ${e.tic}.` });
+      await this.fechaViagem(ar, "sumiu"); // uma viagem que ficou aberta
+      e.tic -= d.tic; e.viagens = (e.viagens || 0) + 1; await this.salvaEco(ar, e);
+      await this.ctx.storage.put("exp:" + ar, { ilha: id, ini: agora, fim: agora + EXP_MS, bolsa: {}, nos: {}, mon: {}, rav: false, dano: 0, td: agora });
+      responde({ t: "barco", ok: true, ilha: id, inv: (await this.mochila(ar)).i }); return ecoMsg(e);
     }
     if (m.t === "ganho") {
       const k = String(m.k || "");
       if (k === "evento:costa1") { const ev = await this.evento(); if (ev.total < EVENTO.meta || (ev.por[ar] || 0) < 3) return; }
-      if (k === "presente" && (agora < NATAL.inicio || agora > NATAL.fim)) return;
+      if (k === "presente" || k === "coleta" || k === "fabrica" || k === "pedido") return; // agora contados pela mochila
       const r = await this.ganha(ar, k, agora);
       if (r) ecoMsg(r.e, { ganho: { k, tic: r.tic, rep: r.rep } });
       return;
@@ -428,24 +609,28 @@ export class Vila extends DurableObject {
       if (!(await this.moradoresPorArroba())[ar]) return responde({ t: "casa", erro: "Só os moradores têm casa para melhorar." });
       const c = (await this.ctx.storage.get("casas")) || {}, atual = c[ar] || 0, n = m.n | 0;
       if (n !== atual + 1 || n > 4) return responde({ t: "casa", erro: "Melhoria inválida.", nivel: atual });
+      const v = await this.mochila(ar); if (!temTudo(v.i, CASA_PEDE[n])) return responde({ t: "casa", erro: "Faltam materiais para essa obra.", nivel: atual, inv: v.i });
+      tira(v.i, CASA_PEDE[n]); await this.salvaMochila(ar, v);
       c[ar] = n; await this.ctx.storage.put("casas", c);
       const e = await this.eco(ar); e.rep += 15; await this.salvaEco(ar, e);
-      responde({ t: "casa", ok: true, nivel: n }); ecoMsg(e);
+      responde({ t: "casa", ok: true, nivel: n, inv: v.i }); ecoMsg(e);
       this.todos({ t: "casas", casas: c });
       this.aviso({ t: "aviso", k: "casa", v: String(n), arroba: ar, em: agora }, ws);
       return;
     }
     if (m.t === "oferta") {
       const item = String(m.item || ""), q = Math.max(1, Math.min(10, m.q | 0)), preco = Math.max(1, Math.min(500, m.preco | 0));
-      if (!/^[a-z_]{2,24}$/.test(item)) return;
+      if (!ITENS.has(item)) return;
       const e = await this.eco(ar);
       if (repNivel(e.rep) < 2) return responde({ t: "oferta", erro: "Para abrir a sua loja você precisa ser Respeitado (80 de reputação)." });
       const mc = await this.mercado();
       if (mc.ofertas.filter(o => o.a === ar).length >= 4) return responde({ t: "oferta", erro: "Sua loja já tem 4 ofertas. Retire uma para colocar outra." });
       if (mc.ofertas.length >= 200) return responde({ t: "oferta", erro: "A feira está cheia agora. Tente mais tarde." });
+      const v = await this.mochila(ar); if (!temTudo(v.i, { [item]: q })) return responde({ t: "oferta", erro: "Você não tem tudo isso na mochila.", inv: v.i });
+      tira(v.i, { [item]: q }); await this.salvaMochila(ar, v);
       const o = { id: mc.seq++, a: ar, item, q, preco, em: agora }; mc.ofertas.push(o);
       await this.ctx.storage.put("mercado", mc);
-      responde({ t: "oferta", ok: true, o }); this.todos({ t: "mercado", n: mc.ofertas.length });
+      responde({ t: "oferta", ok: true, o, inv: v.i }); this.todos({ t: "mercado", n: mc.ofertas.length });
       return;
     }
     if (m.t === "retirar" || m.t === "comprar") {
@@ -453,26 +638,36 @@ export class Vila extends DurableObject {
       const o = mc.ofertas[i];
       if (m.t === "retirar") {
         if (o.a !== ar) return;
+        const mv = await this.mochila(ar), sabe = ITENS.has(o.item);
+        if (sabe && (mv.i[o.item] || 0) + o.q > CAB) return responde({ t: "retirar", erro: "Não cabe na mochila (99 de cada item)." });
+        if (sabe) { poe(mv.i, o.item, o.q); await this.salvaMochila(ar, mv); }
         mc.ofertas.splice(i, 1); await this.ctx.storage.put("mercado", mc);
-        return responde({ t: "retirar", ok: true, item: o.item, q: o.q });
+        return responde({ t: "retirar", ok: true, item: o.item, q: o.q, inv: mv.i });
       }
       if (o.a === ar) return responde({ t: "comprar", erro: "Essa oferta é sua." });
       const e = await this.eco(ar); if (e.tic < o.preco) return responde({ t: "comprar", erro: "Você não tem TIC suficiente." });
+      if (!ITENS.has(o.item)) return responde({ t: "comprar", erro: "Esse item não existe mais." });
+      const mv = await this.mochila(ar); if ((mv.i[o.item] || 0) + o.q > CAB) return responde({ t: "comprar", erro: "Não cabe na mochila (99 de cada item)." });
+      poe(mv.i, o.item, o.q); await this.salvaMochila(ar, mv);
       mc.ofertas.splice(i, 1); await this.ctx.storage.put("mercado", mc);
       e.tic -= o.preco; await this.salvaEco(ar, e);
       const v = await this.eco(o.a); v.tic += o.preco; v.rep += 2; v.vendas = (v.vendas || []).concat({ item: o.item, q: o.q, preco: o.preco, para: ar, em: agora }).slice(-20); await this.salvaEco(o.a, v);
-      responde({ t: "comprar", ok: true, item: o.item, q: o.q, de: o.a }); ecoMsg(e);
+      responde({ t: "comprar", ok: true, item: o.item, q: o.q, de: o.a, inv: mv.i }); ecoMsg(e);
       this.paraArroba(o.a, Object.assign({ t: "eco" }, this.ecoPub(v), { aviso: `@${ar} comprou ${o.q}x ${o.item} na sua loja: +${o.preco} TIC` }));
       this.todos({ t: "mercado", n: mc.ofertas.length });
       return;
     }
     if (m.t === "equip_compra" || m.t === "equip_forja") {
-      const id = String(m.id || ""); if (!EQUIP[id]) return;
+      const id = String(m.id || ""); if (!tem(EQUIP, id)) return;
       const e = await this.eco(ar); if (e.equip.includes(id)) return responde({ t: "equip", erro: "Você já tem esse equipamento." });
       if (m.t === "equip_compra") { if (e.tic < EQUIP[id]) return responde({ t: "equip", erro: "Você não tem TIC suficiente." }); e.tic -= EQUIP[id]; }
-      else if (!EQUIP_FORJA.has(id)) return;
+      else {
+        if (!EQUIP_FORJA.has(id)) return;
+        const v = await this.mochila(ar); if (!temTudo(v.i, FORJA_PEDE[id])) return responde({ t: "equip", erro: "Faltam materiais para forjar.", inv: v.i });
+        tira(v.i, FORJA_PEDE[id]); await this.salvaMochila(ar, v);
+      }
       e.equip.push(id); await this.salvaEco(ar, e);
-      responde({ t: "equip", ok: true, id }); ecoMsg(e);
+      responde({ t: "equip", ok: true, id, inv: (await this.mochila(ar)).i }); ecoMsg(e);
       return;
     }
   }
@@ -486,6 +681,7 @@ export class Vila extends DurableObject {
     if (a.id) return;
     const arroba = limpaArroba(m.arroba);
     const erro = (motivo, extra) => { ws.serializeAttachment(a); this.envia(ws, Object.assign({ t: "erro", motivo }, extra || {})); };
+    if ((m.v | 0) < 2) return erro("A ilha foi atualizada. Recarregue a página para continuar jogando.");
     if (arroba.length < 2) return erro("Digite um @ válido.");
     if (PROIBIDO.some(p => arroba.includes(p)) || (await this.banidos()).has(arroba)) return erro("Esse @ não pode entrar na ilha.");
     const k = "j:" + arroba;
@@ -537,7 +733,8 @@ export class Vila extends DurableObject {
     ws.serializeAttachment(a);
     const outros = this.viajantes().filter(([w]) => w !== ws).map(([, b]) => this.publico(b));
     const niveis = (await this.ctx.storage.get("niveis")) || {};
-    this.envia(ws, { t: "ok", eu: this.publico(a), codigo: codigoNovo, perfil: rec.perfil, outros, niveis, hist: this.hist || [], eco: this.ecoPub(await this.eco(arroba)) });
+    const viagem = await this.fechaViagem(arroba, "sumiu"), inv = (await this.mochila(arroba)).i;
+    this.envia(ws, { t: "ok", eu: this.publico(a), codigo: codigoNovo, perfil: rec.perfil, outros, niveis, hist: this.hist || [], inv, viagem, eco: this.ecoPub(await this.eco(arroba)) });
     this.todos({ t: "entrou", ...this.publico(a) }, ws);
     this.hist = (this.hist || []).concat({ t: "aviso", k: "entrou", arroba, em: Date.now() }).slice(-10);
   }
