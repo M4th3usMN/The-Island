@@ -65,7 +65,7 @@
     { id: 'floresta', x: 300, y: 150, n: 'restos de uma fogueira de sinal', txt: 'Ache as brasas quando elas brilharem' }] };
 
   // ---------------------------------------------------------------- estado (servidor)
-  const T = { eco: null, res: null, rank: null, pedido: 0, jogo: null };
+  const T = { compra: null, querLoja: 0, eco: null, res: null, rank: null, pedido: 0, jogo: null };
   function ler() {
     const eu = S.eu ? '?eu=' + encodeURIComponent(S.eu.arroba) : '';
     fetch('/temporada/resumo' + eu, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.votacao) { T.res = j; redesenha(); } }).catch(() => { });
@@ -90,6 +90,7 @@
     if (m.t === 'retirar') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 4000 }); else redesenhaModal(); }
     if (m.t === 'comprar') { if (m.erro) J.anuncia({ titulo: 'FEIRA', texto: m.erro, dur: 4000 }); else { J.anuncia({ titulo: 'COMPRADO!', texto: `${m.q}x ${nomeItem(m.item)} da loja de @${m.de}.`, dur: 5000 }); redesenhaModal(); } }
     if (m.t === 'equip') { if (m.erro) J.anuncia({ titulo: 'ARMEIRO', texto: m.erro, dur: 4000 }); else { equipar(m.id, true); J.anuncia({ titulo: 'EQUIPAMENTO NOVO!', texto: `${EQUIP[m.id].i} ${EQUIP[m.id].n}: ${EQUIP[m.id].d}. Já está equipado.`, dur: 6000 }); redesenhaModal(); } }
+    if (m.t === 'compra') { T.compra = m; if (T.querLoja) { T.querLoja = 0; desenhaLoja(); } }
     if (m.t === 'pix' || m.t === 'pixstatus') pixMsg(m);
   });
   // pede o saldo ao entrar
@@ -349,11 +350,10 @@
           ${itens.length ? `<div class="tp-vender"><select id="tp-item">${itens.map(k => `<option value="${k}">${O.ITENS[k].i} ${esc(O.ITENS[k].n)} (${v[k]})</option>`).join('')}</select><input id="tp-q" type="number" min="1" max="10" value="1" aria-label="Quantidade"><input id="tp-p" type="number" min="1" max="500" value="5" aria-label="Preço em TIC"><button type="button" class="b-ouro" id="tp-vende">VENDER</button></div><p class="m-nota">Quantidade · preço em TIC. Até 4 ofertas por loja.</p>` : '<p class="m-nota">Sua mochila está vazia. Colete e fabrique para ter o que vender.</p>'}`
         : `<p class="m-nota">Para abrir a sua loja você precisa ser <b>Respeitado</b> (80 de reputação). Você tem ${e.rep}.</p>`}
         ${e.vendas && e.vendas.length ? `<p class="m-nota">Últimas vendas: ${e.vendas.map(x => `${x.q}x ${esc(nomeItem(x.item))} para @${esc(x.para)} (+${x.preco})`).join(' · ')}</p>` : ''}
-        <h3 class="of-h">COMPRAR TIC (PIX)</h3><ul class="tp-pacotes">${PACOTES.map(([id, n, r, t]) => `<li><b>${t} TIC</b><small>${n}</small><button type="button" class="b-ouro tp-pix" data-id="${id}">R$ ${r},00</button></li>`).join('')}</ul>
-        <p class="m-nota">O Pix é confirmado sozinho pelo Mercado Pago e o TIC cai na hora no @ que está jogando. TIC não volta a ser dinheiro. Tudo o que dá para comprar com TIC também dá para ganhar jogando. Menor de idade: peça para um responsável.</p>`;
+        <button type="button" class="b-linha" id="tp-loja">LOJA DE TIC</button>`;
       c.querySelectorAll('.tp-compra').forEach(b => b.onclick = () => J.envia({ t: 'comprar', id: +b.dataset.id }));
       c.querySelectorAll('.tp-retira').forEach(b => b.onclick = () => J.envia({ t: 'retirar', id: +b.dataset.id }));
-      c.querySelectorAll('.tp-pix').forEach(b => b.onclick = () => pedePix(b.dataset.id));
+      { const l = c.querySelector('#tp-loja'); if (l) l.onclick = abrirLojaTic; }
       const vd = c.querySelector('#tp-vende'); if (vd) vd.onclick = () => {
         const item = c.querySelector('#tp-item').value, q = Math.max(1, Math.min(10, +c.querySelector('#tp-q').value | 0)), preco = Math.max(1, Math.min(500, +c.querySelector('#tp-p').value | 0));
         if ((inv()[item] || 0) < q) { J.anuncia({ titulo: 'FEIRA', texto: 'Você não tem tudo isso na mochila.', dur: 3000 }); return; }
@@ -370,11 +370,37 @@
   // ---------------------------------------------------------------- LOJA DE TIC (botão ao lado do APOIAR): só os pacotes de moeda
   function abrirLojaTic() {
     if (!S.on) { K.abrir('LOJA DE TIC', `<p>A <b>TIC</b> é a moeda da ilha: com ela você compra equipamentos no Armeiro e itens nas lojas dos outros jogadores na Feira.</p><p>Para comprar, toque em <b>JOGAR</b> e entre com o seu @: a TIC cai direto na sua conta.</p><ul class="tp-pacotes">${PACOTES.map(([id, n, r, t]) => `<li><b>${t} TIC</b><small>${n}</small><span class="tp-preco">R$ ${r},00</span></li>`).join('')}</ul>`); return; }
-    const e = T.eco || { tic: 0 };
-    K.abrir('LOJA DE TIC', `<div class="tp-topo"><div class="tp-tic"><b>${e.tic}</b><span>TIC</span></div><div class="tp-rep"><span>SUA CONTA</span><b>@${esc(S.eu.arroba).toUpperCase()}</b><small>A TIC cai aqui assim que o Mercado Pago confirmar o Pix.</small></div></div>
-      <ul class="tp-pacotes">${PACOTES.map(([id, n, r, t]) => `<li><b>${t} TIC</b><small>${n}${t > r * 10 ? ` · +${t - r * 10} de bônus` : ''}</small><button type="button" class="b-ouro tp-pix" data-id="${id}">R$ ${r},00</button></li>`).join('')}</ul>
-      <p class="m-nota">Pagamento por Pix, confirmado sozinho. TIC não volta a ser dinheiro, e tudo o que dá para comprar com TIC também dá para ganhar jogando (missões, pedidos, evento e história). Menor de idade: peça para um responsável.</p>`, el => {
-      el.querySelectorAll('.tp-pix').forEach(b => b.onclick = () => pedePix(b.dataset.id));
+    T.querLoja = 1; pixAtual = null; K.abrir('LOJA DE TIC', '<p>Abrindo a loja...</p>'); J.envia({ t: 'compra', a: 'ver' });
+  }
+  const reais = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',');
+  const pedeCompra = (a, v) => { T.querLoja = 1; J.envia({ t: 'compra', a, v }); };
+  // a compra só abre depois da idade, e mostra sempre o preço, o limite e o que já foi gasto
+  function desenhaLoja() {
+    const e = T.eco || { tic: 0 }, c = T.compra; if (!S.on || !c) return;
+    const topo = `<div class="tp-topo"><div class="tp-tic"><b>${e.tic}</b><span>TIC</span></div><div class="tp-rep"><span>SUA CONTA</span><b>@${esc(S.eu.arroba).toUpperCase()}</b><small>Gasto neste mês: ${reais(c.pago)} de ${reais(c.teto)}</small></div></div>`;
+    if (!c.idade) {
+      K.abrir('LOJA DE TIC', topo + `<p>Antes de comprar, responda com sinceridade:</p><div class="m-botoes"><button type="button" class="b-ouro" id="cp-ad">TENHO 18 OU MAIS</button><button type="button" class="b-linha" id="cp-me">TENHO MENOS DE 18</button></div><p class="m-nota">A resposta fica guardada na conta. Quem tem menos de 18 anos só compra com um responsável. Dá para jogar tudo sem comprar.</p>`, el => {
+        el.querySelector('#cp-ad').onclick = () => pedeCompra('idade', 'adulto'); el.querySelector('#cp-me').onclick = () => pedeCompra('idade', 'menor');
+      }); return;
+    }
+    const ajustes = `<h3 class="of-h">MEU LIMITE E PAUSA</h3><p class="m-nota">Limite por mês: <b>${reais(c.limite)}</b>${c.prox !== undefined ? ` (no mês que vem: ${reais(c.prox)})` : ''}. Por dia: ${reais(c.tetoDia)}. Diminuir vale na hora; aumentar, só no mês seguinte.</p>
+      <div class="m-botoes">${c.opcoes.map(v => `<button type="button" class="${v === c.limite ? 'b-ouro' : 'b-linha'} cp-lim" data-v="${v}">R$ ${v}</button>`).join('')}</div>
+      <div class="m-botoes">${[7, 30, 90].map(d => `<button type="button" class="b-linha cp-pausa" data-v="${d}">PAUSAR ${d} DIAS</button>`).join('')}</div><p class="m-nota">A pausa não pode ser desfeita antes do prazo.</p>
+      ${c.hist && c.hist.length ? `<h3 class="of-h">MINHAS COMPRAS</h3><p class="m-nota">${c.hist.map(h => `${fmtData(h.em)} · ${reais(h.valor)}`).join('<br>')}</p>` : ''}
+      ${c.idade === 'adulto' ? '<button type="button" class="b-linha" id="cp-corrige">NA VERDADE, TENHO MENOS DE 18</button>' : ''}`;
+    const aviso = c.pausa ? `<p>As compras estão pausadas até <b>${fmtData(c.pausa)}</b>.</p>` : !c.liberado ? '<p><b>Compra bloqueada para menor de 18 anos.</b> Um responsável precisa falar com o <b>@the_island.lab</b> no direct para autorizar e escolher um limite por mês. Não mande documentos. Dá para jogar tudo e ganhar TIC sem comprar.</p>' : c.aberto ? `<p>Há um Pix de ${reais(c.aberto)} esperando pagamento. Ele expira em até 30 minutos.</p>` : '';
+    const abre = c.liberado && !c.pausa;
+    K.abrir('LOJA DE TIC', topo + aviso + (abre ? `<ul class="tp-pacotes">${PACOTES.map(([id, n, r, t]) => `<li><b>${t} TIC</b><small>${n}${t > r * 10 ? ` · +${t - r * 10} de bônus` : ''}</small><button type="button" class="b-ouro tp-pix" data-id="${id}" ${r <= c.resta ? '' : 'disabled'}>R$ ${r},00</button></li>`).join('')}</ul><p class="m-nota">Ainda dá para gastar ${reais(c.resta)} agora. Pagamento por Pix. TIC não volta a ser dinheiro, não compra nada sorteado, e tudo o que ela compra também dá para ganhar jogando.</p>` : '') + ajustes, el => {
+      el.querySelectorAll('.tp-pix').forEach(b => b.onclick = () => confirmaPix(b.dataset.id));
+      el.querySelectorAll('.cp-lim').forEach(b => b.onclick = () => pedeCompra('limite', +b.dataset.v));
+      el.querySelectorAll('.cp-pausa').forEach(b => b.onclick = () => { if (b.dataset.ok) pedeCompra('pausa', +b.dataset.v); else { b.dataset.ok = 1; b.textContent = 'TOQUE DE NOVO'; } });
+      const k = el.querySelector('#cp-corrige'); if (k) k.onclick = () => { if (k.dataset.ok) pedeCompra('idade', 'menor'); else { k.dataset.ok = 1; k.textContent = 'TOQUE DE NOVO (NÃO DÁ PARA DESFAZER)'; } };
+    });
+  }
+  function confirmaPix(id) {
+    const [, n, r, t] = PACOTES.find(p => p[0] === id);
+    K.abrir('CONFIRMAR COMPRA', `<p>Pacote <b>${n}</b>: <b>${t} TIC</b> por <b>${reais(r)}</b>, pago uma vez por Pix.</p><p class="m-nota">O TIC cai na conta @${esc(S.eu.arroba)} e vale só dentro da ilha.</p><div class="m-botoes"><button type="button" class="b-ouro" id="cp-sim">GERAR PIX DE ${reais(r)}</button><button type="button" class="b-linha" id="cp-nao">VOLTAR</button></div>`, el => {
+      el.querySelector('#cp-sim').onclick = () => pedePix(id); el.querySelector('#cp-nao').onclick = abrirLojaTic;
     });
   }
   function botaoLoja() {
@@ -387,7 +413,7 @@
 
   // ---------------------------------------------------------------- Pix dos pacotes de TIC
   let pixAtual = null, pixPoll = null;
-  function pedePix(id) { pixAtual = { id }; J.envia({ t: 'pix', item: id }); K.abrir('COMPRAR TIC', '<p>Gerando o Pix no Mercado Pago...</p>'); }
+  function pedePix(id) { pixAtual = { id }; J.envia({ t: 'pix', item: id, sim: 1 }); K.abrir('COMPRAR TIC', '<p>Gerando o Pix no Mercado Pago...</p>'); }
   function pixMsg(m) {
     if (!pixAtual) return;
     if (m.t === 'pix') {
