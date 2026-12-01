@@ -75,7 +75,7 @@ const LOJA = { tricornio: [3, "Tricórnio pirata"], capa: [5, "Capa de veludo"],
 const COM = { id: "ep7", titulo: "Ep. 7 · Preparar a ilha contra o Reino do Sul", meta: 300 };
 const ITENS_COM = new Set(["trigo", "madeira", "minerio", "erva", "pao", "lamina", "lamina_enc", "remedio"]);
 const LIMITE_DIA = 30;
-const TEMPORADA_MSG = new Set(["barco", "ganho", "votar", "patrulha", "casa", "oferta", "retirar", "comprar", "equip_compra", "equip_forja", "eco", "moch"]);
+const TEMPORADA_MSG = new Set(["barco", "ganho", "votar", "patrulha", "casa", "oferta", "retirar", "comprar", "equip_compra", "equip_forja", "eco", "moch", "compra"]);
 
 // ---------------------------------------------------------------------------
 // TEMPORADA (atualizações de novembro/dezembro): reputação, TIC, ranking, votação,
@@ -175,6 +175,9 @@ function limpaInv(v) {
 const temTudo = (i, pede) => Object.entries(pede).every(([k, n]) => (i[k] || 0) >= n);
 const tira = (i, pede) => Object.entries(pede).forEach(([k, n]) => { i[k] = (i[k] || 0) - n; if (i[k] <= 0) delete i[k]; });
 const poe = (i, k, n) => { i[k] = Math.min(CAB, (i[k] || 0) + n); };
+// Compra de TIC (fase 6): teto por conta, idade declarada e responsável. Menor de 18 só compra se o responsável
+// foi confirmado pelo canal: segredo RESPONSAVEIS no Cloudflare, no formato "arroba:limite,arroba2:limite".
+const TETO_MES = 60, TETO_DIA = 20, PIX_VALE = 31 * 60e3, OPCOES_LIMITE = [0, 5, 10, 20, 40, 60];
 const diaBR = t => new Date(t - 3 * 3600e3).toISOString().slice(0, 10);
 function limpaPerfil(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
@@ -231,7 +234,59 @@ export class Vila extends DurableObject {
   }
 
   // ---------------------------------------------------------------- Loja (Mercado Pago, Pix)
-  async criaPix(arroba, item) {
+  async compra(arroba, agora) {
+    const mes = diaBR(agora).slice(0, 7), dia = diaBR(agora);
+    let c = await this.ctx.storage.get("cmp:" + arroba);
+    if (!c) { // começa contando o que a conta já pagou neste mês
+      const cr = ((await this.ctx.storage.get("loja:creditos")) || []).filter(x => x.arroba === arroba && diaBR(x.em).slice(0, 7) === mes);
+      c = { idade: null, limite: TETO_MES, pausa: 0, pend: [], mes, pago: cr.reduce((s, x) => s + x.valor, 0), dia, hoje: cr.filter(x => diaBR(x.em) === dia).reduce((s, x) => s + x.valor, 0) };
+    }
+    if (c.mes !== mes) { c.mes = mes; c.pago = 0; if (c.prox !== undefined) { c.limite = c.prox; delete c.prox; } }
+    if (c.dia !== dia) { c.dia = dia; c.hoje = 0; }
+    c.pend = c.pend.filter(p => agora - p.em < PIX_VALE);
+    return c;
+  }
+  responsavel(arroba) {
+    const l = String(this.env.RESPONSAVEIS || "").split(",").map(x => x.trim().split(":")).find(([a]) => limpaArroba(a) === arroba);
+    return l ? Math.max(0, Math.min(TETO_MES, Math.floor(Number(l[1])) || 0)) : 0;
+  }
+  podeComprar(arroba, c, agora) {
+    const resp = c.idade === "menor" ? this.responsavel(arroba) : TETO_MES, teto = Math.min(c.limite, resp), aberto = c.pend.reduce((s, p) => s + p.v, 0);
+    const mes = Math.max(0, teto - c.pago - aberto), dia = Math.max(0, TETO_DIA - c.hoje - aberto);
+    return { idade: c.idade, liberado: c.idade === "menor" ? resp > 0 : c.idade === "adulto", limite: c.limite, prox: c.prox, teto, tetoDia: TETO_DIA, pago: c.pago, aberto, resta: Math.min(mes, dia), pausa: c.pausa > agora ? c.pausa : 0, opcoes: OPCOES_LIMITE };
+  }
+  async msgCompra(ws, a, m, agora) {
+    const ar = a.arroba, c = await this.compra(ar, agora);
+    if (m.a === "idade") {
+      // menor não volta a ser adulto sozinho; adulto pode se corrigir para menor
+      if (m.v === "menor") c.idade = "menor"; else if (m.v === "adulto" && !c.idade) c.idade = "adulto";
+    } else if (m.a === "limite" && OPCOES_LIMITE.includes(m.v)) {
+      if (m.v <= c.limite) { c.limite = m.v; delete c.prox; } else c.prox = m.v; // diminuir vale já; aumentar, só no mês que vem
+    } else if (m.a === "pausa" && [7, 30, 90].includes(m.v)) c.pausa = Math.max(c.pausa || 0, agora + m.v * 864e5);
+    if (m.a !== "ver") await this.ctx.storage.put("cmp:" + ar, c);
+    const hist = ((await this.ctx.storage.get("loja:creditos")) || []).filter(x => x.arroba === ar).slice(-8).reverse().map(x => ({ item: x.item, valor: x.valor, em: x.em }));
+    this.envia(ws, Object.assign({ t: "compra", hist }, this.podeComprar(ar, c, agora)));
+  }
+  async criaPix(arroba, item) { // uma cobrança por vez em cada conta
+    this.pixFila = this.pixFila || new Set();
+    if (this.pixFila.has(arroba)) return { erro: "Espere alguns segundos e tente de novo." };
+    this.pixFila.add(arroba);
+    try { return await this.reservaPix(arroba, item, Date.now()); } finally { this.pixFila.delete(arroba); }
+  }
+  async reservaPix(arroba, item, agora) {
+    const preco = TICPACK[item] ? TICPACK[item][0] : LOJA[item][0], c = await this.compra(arroba, agora), p = this.podeComprar(arroba, c, agora);
+    if (!p.idade) return { erro: "Antes de comprar, diga na loja se você tem 18 anos ou mais." };
+    if (!p.liberado) return { erro: "Menor de 18 anos só compra com um responsável confirmado pelo @the_island.lab." };
+    if (p.pausa) return { erro: "As compras desta conta estão pausadas." };
+    if (preco > p.resta) return { erro: `Passa do limite da conta. Ainda dá para gastar R$ ${p.resta},00 agora.` };
+    const res = { v: preco, em: agora, k: crypto.randomUUID().slice(0, 8) };
+    c.pend.push(res); await this.ctx.storage.put("cmp:" + arroba, c); // reserva antes de chamar o Mercado Pago
+    const r = await this.geraPix(arroba, item), n = await this.compra(arroba, Date.now());
+    if (r.erro) n.pend = n.pend.filter(x => x.k !== res.k); else n.pend.forEach(x => { if (x.k === res.k) x.id = r.id; });
+    await this.ctx.storage.put("cmp:" + arroba, n);
+    return r;
+  }
+  async geraPix(arroba, item) {
     if (!this.env.MP_TOKEN) return { erro: "A loja ainda não está configurada." };
     const [valor, nome] = TICPACK[item] ? [TICPACK[item][0], TICPACK[item][2]] : LOJA[item], ref = arroba + "|" + item + "|" + crypto.randomUUID().slice(0, 8);
     const expira = new Date(Date.now() + 30 * 60e3 - 4 * 3600e3).toISOString().replace("Z", "-04:00");
@@ -259,7 +314,10 @@ export class Vila extends DurableObject {
     } catch (e) { return { status: "pending" }; }
   }
   async entrega(id, rec) {
-    rec.pago = true; rec.pagoEm = Date.now(); await this.ctx.storage.put("pix:" + id, rec);
+    const atual = await this.ctx.storage.get("pix:" + id); if (!atual || atual.pago) return; // aviso repetido não entrega duas vezes
+    rec.pago = true; rec.pagoEm = Date.now();
+    const c = await this.compra(rec.arroba, rec.pagoEm); c.pend = c.pend.filter(x => x.id !== String(id)); c.pago += rec.valor; c.hoje += rec.valor; await this.ctx.storage.put("cmp:" + rec.arroba, c);
+    await this.ctx.storage.put("pix:" + id, rec);
     if (TICPACK[rec.item]) {
       const e = await this.eco(rec.arroba); e.tic += TICPACK[rec.item][1]; e.compras = (e.compras || 0) + 1; await this.salvaEco(rec.arroba, e);
       const cr = (await this.ctx.storage.get("loja:creditos")) || []; cr.push({ arroba: rec.arroba, item: rec.item, valor: rec.valor, em: rec.pagoEm }); await this.ctx.storage.put("loja:creditos", cr.slice(-500));
@@ -343,7 +401,8 @@ export class Vila extends DurableObject {
     } else if (m.t === "pix") {
       // cria a cobrança Pix no Mercado Pago para o @ desta sessão (já autenticado pelo código)
       const item = String(m.item || "");
-      if (item !== "teste" && !TICPACK[item]) return this.envia(ws, { t: "pix", erro: "A loja está fechada por enquanto. Volte em breve!" }); // LOJA DE VISUAIS FORA DO AR (pacotes de TIC valem)
+      if (item !== "teste" && !Object.prototype.hasOwnProperty.call(TICPACK, item)) return this.envia(ws, { t: "pix", erro: "A loja está fechada por enquanto. Volte em breve!" }); // LOJA DE VISUAIS FORA DO AR (pacotes de TIC valem)
+      if (m.sim !== 1) return this.envia(ws, { t: "pix", erro: "Recarregue a página e confirme a compra na loja." });
       if ((!LOJA[item] && !TICPACK[item]) || agora - (a.px || 0) < 15e3) { ws.serializeAttachment(a); return this.envia(ws, { t: "pix", erro: "Espere alguns segundos e tente de novo." }); }
       a.px = agora; ws.serializeAttachment(a);
       const r = await this.criaPix(a.arroba, item);
@@ -611,6 +670,7 @@ export class Vila extends DurableObject {
   async msgTemporada(ws, a, m, agora) {
     const ar = a.arroba, responde = (x) => this.envia(ws, x);
     const ecoMsg = (e, extra) => responde(Object.assign({ t: "eco" }, this.ecoPub(e), extra || {}));
+    if (m.t === "compra") return this.msgCompra(ws, a, m, agora);
     if (m.t === "moch") return this.msgMochila(ws, a, m, agora);
     if (m.t === "eco") return ecoMsg(await this.eco(ar));
     if (m.t === "barco") { // expedições: o Bordon cobra a passagem em TIC (expedicao.js)
