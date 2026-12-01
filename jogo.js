@@ -287,7 +287,7 @@
     try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/jogo'); }
     catch (e) { fim('Não deu para conectar à ilha agora.'); return; }
     S.ws = ws; S.fim = false;
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'entrar', arroba, codigo, look }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'entrar', v: 2, arroba, codigo, look }));
     ws.onmessage = e => {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
@@ -320,6 +320,7 @@
     S.codigo = store.get('codigo:' + arroba, '');
     const local = store.get('perfil:' + arroba, null);
     S.perfil = Object.assign(novoPerfil(), m.perfil && (!local || (m.perfil.xp || 0) >= (local.xp || 0)) ? m.perfil : local || {});
+    if (m.inv) S.perfil.inv = m.inv; // a mochila é do servidor (fase 2, 01/12/2026)
     // curva nova de níveis (15/11/2026): converte o XP antigo uma vez, sem ninguém perder o nível que já tinha
     if (!S.perfil.xp2) { const x = Math.max(0, S.perfil.xp || 0), r = Math.sqrt(x / 60); S.perfil.xp = Math.round(150 * r * r); S.perfil.xp2 = 1; S.mudou = true; }
     S.eu.lv = nivel(S.perfil.xp);
@@ -341,6 +342,7 @@
       else anuncia({ titulo: 'VOCÊ DESEMBARCOU!', texto: 'Toque no chão para andar e num morador para conversar. Veja suas missões em ⚑.', dur: 7000 });
     }
     if (!voltou) (m.hist || []).slice(-3).forEach(feed);
+    if (m.viagem && window.IlhaJogo.aoViagem) window.IlhaJogo.aoViagem(m.viagem);
     atualizaJogados();
     atualizaUI();
     if (m.codigo) mostraCodigo(m.codigo, true);
